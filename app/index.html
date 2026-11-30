@@ -1164,7 +1164,7 @@ nav .tabback:hover{background:rgba(255,255,255,.12);color:#fff}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="backend.js?v=a419124e"></script>
+<script src="backend.js?v=bfe0bff7"></script>
 <style>
 #fbGate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--desk)}
 #fbGate .fbbox{background:var(--paper);border-radius:22px;padding:36px 32px;text-align:center;box-shadow:0 18px 40px -24px rgba(20,40,25,.35);max-width:340px}
@@ -2901,6 +2901,9 @@ function openCheck(id){
   const due = el("input",{type:"date",className:"field",id:"checkDue",value:c.due || "",disabled:!edit,"aria-label":"마감일"});
   due.onchange = () => { store.updateCheck(c.id, { due:/^\d{4}-\d{2}-\d{2}$/.test(due.value) ? due.value : "" }); openCheck(c.id); };
   const copy = navBtn(K.miss + " 번호 복사", () => copyText("[" + c.title + (c.due ? " · " + dayLabel(parseYmd(c.due)) + "까지" : "") + "] " + missText, K.miss + " 번호"), K.miss + " 번호 복사", !miss.length);
+  // 모두 체크 / 모두 해제 (Ctrl+Z 로 되돌릴 수 있음)
+  const all = navBtn(miss.length ? "모두 체크" : "모두 해제", () => { store.updateCheck(c.id, { done:miss.length ? Array.from({length:c.size || 30}, (_, i) => i + 1) : [] }); openCheck(c.id); },
+    miss.length ? "모든 학생을 " + K.on + "으로" : "모든 체크 지우기", !edit);
   // 개별 안내: 아직 안 알린 학생에게 알림 앱으로 보내고, 보낸 학생은 '알림'으로 체크
   const send = c.kind === "tell" && edit && window.fbCall ? navBtn("안 알린 " + miss.length + "명에게 알림 보내기", async () => {
     if(!send.dataset.armed){ send.dataset.armed = "1"; send.textContent = miss.length + "명에게 보내요 · 한 번 더 누르면 보내요"; return; }
@@ -2909,7 +2912,7 @@ function openCheck(id){
     try{ await call("sendStudentMessages", miss, text, true); store.updateCheck(c.id, { done:[...new Set([...done, ...miss])].sort((a, b) => a - b) }); say("✓ " + miss.length + "명에게 알림을 보냈어요. (알림 앱에 로그인한 학생만 받아요)"); openCheck(c.id); }
     catch(e){ send.disabled = false; say(e?.message || "보내지 못했어요."); }
   }, "아직 안 알린 학생들의 알림 앱으로 이 내용 보내기", !miss.length) : null;
-  const tools = el("div",{className:"actions","data-autosave":"1"}, el("label",{className:"inline"}, "인원 ", size), el("label",{className:"inline"}, c.kind === "tell" ? "날짜 " : "마감 ", due), el("span",{className:"spacer"}), copy, send);
+  const tools = el("div",{className:"actions","data-autosave":"1"}, el("label",{className:"inline"}, "인원 ", size), el("label",{className:"inline"}, c.kind === "tell" ? "날짜 " : "마감 ", due), el("span",{className:"spacer"}), all, copy, send);
   const att = attachBox(c.files, edit, files => store.updateCheck(c.id, { files }));
   // 안내·메모: 칸을 벗어나면 저장. '학생 앱에 보이기'를 켜 두면 알림 앱의 제출물 아래에 나옴
   const memo = el("textarea",{className:"field",id:"checkMemo",rows:3,maxLength:2000,value:c.memo || "",disabled:!edit,
@@ -3395,6 +3398,16 @@ function fileList(files, onRemove, onRename){
   }));
 }
 
+// 복사한 사진(캡처 등)을 Ctrl+V: 지금 열린 첨부 상자에 올림. 글자 칸에서 글자도 함께 복사됐으면 글자 붙여넣기를 그대로 둠
+let pasteTarget = null;
+document.addEventListener("paste", e => {
+  const t = pasteTarget; if(!t || !t.box.isConnected) return;
+  const imgs = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type)); if(!imgs.length) return;
+  if(/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) && e.clipboardData.getData("text/plain")) return;
+  e.preventDefault();
+  const d = new Date(), p = n => String(n).padStart(2, "0"), stamp = ymd(d) + " " + p(d.getHours()) + "-" + p(d.getMinutes()) + "-" + p(d.getSeconds());
+  t.addFiles(imgs.map((f, i) => new File([f], "붙여넣은 사진 " + stamp + (imgs.length > 1 ? " " + (i + 1) : "") + "." + ((f.type.split("/")[1] || "png").replace("jpeg", "jpg")), { type:f.type })));
+});
 // 파일·사진 첨부 상자 (할 일·수업 기록·날짜 메모·제출물). onChange 가 있으면 올리거나 뺄 때 바로 저장
 function attachBox(init, edit, onChange){
   const files = Array.isArray(init) ? init.slice() : [], box = el("div",{}), msg = el("div",{className:"err"});
@@ -3404,8 +3417,7 @@ function attachBox(init, edit, onChange){
   const kids = [el("h3",{className:"sub"}, "파일·사진·링크"), box];
   if(edit){
     const pick = el("input",{type:"file",hidden:true,multiple:true});
-    pick.onchange = async () => {
-      const fs = [...pick.files]; pick.value = "";
+    const addFiles = async fs => {
       for(const f of fs){
         if(files.length >= 10){ msg.textContent = "파일은 10개까지 넣을 수 있어요."; break; }
         msg.textContent = f.name + " 올리는 중…";
@@ -3413,6 +3425,8 @@ function attachBox(init, edit, onChange){
         catch(e){ msg.textContent = e?.message && !e.code ? e.message : "파일을 올리지 못했어요."; break; }
       }
     };
+    pick.onchange = () => { const fs = [...pick.files]; pick.value = ""; addFiles(fs); };
+    pasteTarget = { box, addFiles }; // 이 창이 열려 있는 동안 Ctrl+V 로 붙여 넣은 사진은 여기로
     // 링크: '링크 넣기'를 누르면 주소·이름 칸이 나옴. 이름을 비우면 링크 주소 그대로
     const link = el("input",{type:"url",className:"field",placeholder:"링크 주소 (https://…)","aria-label":"링크 주소"});
     const lname = el("input",{type:"text",className:"field",maxLength:100,placeholder:"이름 (안 쓰면 링크 주소로)","aria-label":"링크 이름"});
@@ -3421,7 +3435,7 @@ function attachBox(init, edit, onChange){
       files.push({ name:"🔗 " + (lname.value.trim() || v.replace(/^https:\/\//, "")), url:v, fileId:"" }); link.value = lname.value = ""; msg.textContent = ""; linkBox.hidden = true; changed(); };
     [link, lname].forEach(x => x.onkeydown = e => { if(e.key === "Enter" && !e.isComposing){ e.preventDefault(); addLink(); } });
     const linkBox = el("div",{className:"linkbox",hidden:true}, link, lname, el("div",{className:"actions"}, navBtn("취소", () => { linkBox.hidden = true; msg.textContent = ""; }, "링크 넣기 취소"), el("span",{className:"spacer"}), navBtn("넣기", addLink, "링크 넣기")));
-    kids.push(pick, el("div",{className:"actions"}, navBtn("파일·사진 올리기", () => pick.click(), "파일·사진 올리기"), navBtn("🔗 링크 넣기", () => { linkBox.hidden = !linkBox.hidden; if(!linkBox.hidden) link.focus(); }, "링크 넣기")), linkBox, msg);
+    kids.push(pick, el("div",{className:"actions"}, navBtn("파일·사진 올리기", () => pick.click(), "파일·사진 올리기"), navBtn("🔗 링크 넣기", () => { linkBox.hidden = !linkBox.hidden; if(!linkBox.hidden) link.focus(); }, "링크 넣기"), el("span",{className:"hint"}, "사진은 복사해서 Ctrl+V 로 붙여 넣어도 돼요")), linkBox, msg);
   }
   return { node: el("div",{className:"attach"}, ...kids), files: () => files.slice() };
 }

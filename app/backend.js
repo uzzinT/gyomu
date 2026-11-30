@@ -28,9 +28,10 @@
     if (t === "cfg") { const a = old || {}, b = v || {}; new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k => { if (J(a[k]) !== J(b[k])) p.cfg[k] = 1; }); return; }
     if (p.t[t] === true) return;
     if (!KEY[t] || !Array.isArray(v) || !Array.isArray(old)) { p.t[t] = true; return; }
-    const m = p.t[t] || (p.t[t] = { ch: {}, gone: {} }), om = new Map(old.map(r => [KEY[t](r), J(r)])), nk = new Set();
-    v.forEach(r => { const k = KEY[t](r); nk.add(k); if (om.get(k) !== J(r)) { m.ch[k] = 1; delete m.gone[k]; } });
-    om.forEach((_, k) => { if (!nk.has(k)) { m.gone[k] = 1; delete m.ch[k]; } });
+    const m = p.t[t] || (p.t[t] = { ch: {}, gone: {}, add: {} }), om = new Map(old.map(r => [KEY[t](r), J(r)])), nk = new Set(); m.add ||= {};
+    // add: 이 기기에서 새로 만든 줄 (다른 기기에서 지운 줄을 이 기기가 고쳤다고 되살리지 않게 구분)
+    v.forEach(r => { const k = KEY[t](r); nk.add(k); if (om.get(k) !== J(r)) { m.ch[k] = 1; delete m.gone[k]; if (!om.has(k)) m.add[k] = 1; } });
+    om.forEach((_, k) => { if (!nk.has(k)) { m.gone[k] = 1; delete m.ch[k]; delete m.add[k]; } });
   }
   // 드라이브 최신본(remote)에 이 기기에서 바꾼 것(p)만 얹은 새 자료
   function mergeTables(remote, local, p) {
@@ -39,13 +40,15 @@
       if (m === true || !Array.isArray(remote[t])) { if (local[t] !== undefined) out[t] = local[t]; return; }
       const loc = new Map((local[t] || []).map(r => [KEY[t](r), r])), seen = new Set(), res = [];
       remote[t].forEach(r => { const k = KEY[t](r); seen.add(k); if (m.gone[k]) return; res.push(m.ch[k] && loc.has(k) ? loc.get(k) : r); });
-      (local[t] || []).forEach(r => { const k = KEY[t](r); if (m.ch[k] && !seen.has(k)) res.push(r); });
+      // 드라이브에 없는 줄: 이 기기에서 새로 만든 것만 더함. 다른 기기에서 지운 것을 이 기기가 고친 것(예: 조·종례 다음 날로 넘기기)은 지운 쪽을 따름
+      // (예전 형식의 기록엔 add 가 없음 → 예전처럼 더함)
+      (local[t] || []).forEach(r => { const k = KEY[t](r); if (m.ch[k] && !seen.has(k) && (!m.add || m.add[k])) res.push(r); });
       out[t] = res;
     });
     if (Object.keys(p.cfg).length) { const c = { ...(remote.cfg || {}) }, lc = local.cfg || {}; Object.keys(p.cfg).forEach(k => { if (k in lc) c[k] = lc[k]; else delete c[k]; }); out.cfg = c; }
     return out;
   }
-  const joinPend = (a, b) => { const o = structuredClone(a); Object.entries(b.t).forEach(([t, m]) => { if (m === true || o.t[t] === true) o.t[t] = true; else { const x = o.t[t] || (o.t[t] = { ch: {}, gone: {} }); Object.assign(x.ch, m.ch); Object.assign(x.gone, m.gone); Object.keys(m.ch).forEach(k => delete x.gone[k]); Object.keys(m.gone).forEach(k => delete x.ch[k]); } }); Object.assign(o.cfg, b.cfg); return o; };
+  const joinPend = (a, b) => { const o = structuredClone(a); Object.entries(b.t).forEach(([t, m]) => { if (m === true || o.t[t] === true) o.t[t] = true; else { const had = o.t[t], x = had || (o.t[t] = { ch: {}, gone: {} }); x.add = had ? (x.add && m.add ? { ...x.add, ...m.add } : undefined) : m.add && { ...m.add }; /* 한쪽이라도 예전 형식이면 예전처럼 */ Object.assign(x.ch, m.ch); Object.assign(x.gone, m.gone); Object.keys(m.ch).forEach(k => delete x.gone[k]); Object.keys(m.gone).forEach(k => { delete x.ch[k]; if (x.add) delete x.add[k]; }); } }); Object.assign(o.cfg, b.cfg); return o; };
   window.__gyomuMerge = { mergeTables, track, freshPend, joinPend }; // 시험용
   async function put(t, v) { track(pend, t, DB[t], v); DB[t] = v; dirty = true; keepLocal(); saveSoon(); }
   const UP = "https://www.googleapis.com/upload/drive/v3/files";
@@ -174,6 +177,7 @@
   document.addEventListener("visibilitychange", () => { if (!uid) return; if (document.visibilityState === "visible") refreshFromDrive().catch(() => {}); else if (dirty) flush().catch(() => {}); });
   // 체크 안 한 조·종례는 다음 등교일로 (지난 날 것 → 오늘, 주말이면 다음 월요일)
   async function carryNotes() {
+    await refreshFromDrive().catch(() => {}); // 이 기기에 남은 옛 자료(다른 기기에서 지운 것 포함)로 넘기지 않게, 드라이브 최신본을 먼저
     const now = new Date(), today = ymd(now), d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
     const to = ymd(d), ns = get("notes");
