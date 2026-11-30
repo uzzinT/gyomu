@@ -1374,6 +1374,7 @@ function apply(data){
   classTT = data?.classTT && Array.isArray(data.classTT.cells) ? data.classTT : null;
   classTTs = data?.classTTs && typeof data.classTTs === "object" ? data.classTTs : {};
   attLocal = !!data?.attLocal;
+  try{ attRefreshSoon(); }catch{} // 처음 불릴 때 출결 쪽이 아직 준비 전이면 건너뜀
   sheetInfo = data?.sheet && safeUrl(data.sheet.url) ? data.sheet : null;
   allTT = data?.allTT && Array.isArray(data.allTT.teachers) && data.allTT.teachers.length ? data.allTT : null;
   if(allTT) allTT.teachers.forEach(t => { t.homeroom = normCode(t.homeroom); }); // 예전에 날짜 글자로 저장된 담임 반 고침
@@ -1529,7 +1530,7 @@ function attNeedsSync(p){
   return p.holidays.some(h => !haveH.has(h.name + "|" + h.start + "|" + h.end)) || [1, 2, 3, 4, 5].some((d, i) => D.per[d] !== p.periods[i])
     || (p.students.length && D.roster.map(r => Number(r.num) + "|" + r.name).join(",") !== p.students.map(s => s.no + "|" + s.name).join(","));
 }
-const attSet = r => { att.data = attParse(r.tabs); att.url = r.url; if(r.local) attLocal = true;
+const attSet = r => { att.data = attParse(r.tabs); att.url = r.url; att.sig = JSON.stringify(r.tabs); if(r.local) attLocal = true;
   if(r.rosterFilled) say("출결 학생명부에만 있던 연락처 " + r.rosterFilled + "개를 교무수첩 학생 명단에 채웠어요. 이제 학생 명단은 하나예요."); try{ localStorage.setItem(ATT_CACHE, JSON.stringify({ url:attCfg().url, r:{ url:r.url, tabs:r.tabs }, at:Date.now() })); }catch{} return r; };
 async function attSyncNow(quiet){ const r = await call("attSync", attPayload()); attSet(r.data); if(!quiet) say("출결을 교무수첩과 맞췄어요" + (r.done.length ? ": " + r.done.join(", ") : "")); }
 const ATT_CACHE = "attCache";
@@ -1542,6 +1543,21 @@ document.addEventListener("click", async e => {
   catch(x){ say(x?.message || "불러오지 못했어요. 인터넷 연결을 확인해 주세요."); }
   b.disabled = false;
 });
+// 다른 기기에서 고친 출결: 교무수첩 자료가 새로 들어올 때마다(15초마다 확인) 출결도 다시 읽고, 바뀌었으면 다시 그림
+// (출결은 처음 한 번만 불러와서, 휴대폰에서 넣은 기록이 PC 화면에 안 보이던 것)
+let attRefreshT = 0;
+function attRefreshSoon(){
+  if(!att?.data || !attLocal || !window.fbCall) return;
+  clearTimeout(attRefreshT);
+  attRefreshT = setTimeout(async () => {
+    try{ const r = await call("attLoad"), sig = JSON.stringify(r.tabs);
+      if(sig === att.sig) return;
+      attSet(r); att.stale = false;
+      // 입력 중이면 다시 그리지 않음 (다음 번에 그림)
+      if(tab === "attend" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) renderAttend();
+    }catch{}
+  }, 400);
+}
 async function loadAtt(){
   att.loading = true; att.err = "";
   if(!att.data){ try{ const c = JSON.parse(localStorage.getItem(ATT_CACHE) || "null"); if(c && c.url === attCfg().url){ attSet(c.r); att.stale = true; if(tab === "attend") renderAttend(); } }catch{} }
