@@ -187,6 +187,7 @@ dialog input,dialog select,dialog textarea{font:inherit;padding:8px 10px;border:
 .hint{font-size:.78rem;color:var(--muted);font-weight:400}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions.cfoot{flex-wrap:nowrap;gap:6px;align-items:center}.actions.cfoot>.btn{white-space:nowrap;flex:none;padding-left:12px;padding-right:12px}.actions.cfoot>.btn.small,.actions.cfoot>.btn.ghost.small{font-size:.78rem}
 .actions.end{justify-content:flex-end}
 .actions .spacer{flex:1}
 .group h3{font-size:1.35rem}
@@ -2926,19 +2927,19 @@ function openCheck(id){
   const kids = [grid, tools, memoBox, att.node];
   if(edit){
     const del = navBtn("지우기", () => {
-      if(!del.dataset.armed){ del.dataset.armed = "1"; del.textContent = "한 번 더 누르면 지워요"; return; }
+      if(!del.dataset.armed){ del.dataset.armed = "1"; del.textContent = "한 번 더: 지우기"; return; }
       store.deleteCheck(c.id); $("dayDlg").close();
     }, "지우기");
     // 다 안 걷혔어도 끝낼 수 있음 (학생 앱에서는 '마감된 제출물'로 접혀 보임)
     const close = c.closed ? navBtn(K.again, () => { saveMemo(); store.updateCheck(c.id, { closed:false }); $("dayDlg").close(); }, "다시 목록에 올리기")
-      : navBtn(miss.length ? K.done + " (" + K.miss + " " + miss.length + "명)" : K.done, () => {
+      : navBtn(miss.length ? K.done + " (" + miss.length + "명 남음)" : K.done, () => {
           // 미제출이 남았으면 한 번 더 눌러야 끝냄 (저장과 헷갈리지 않게)
-          if(miss.length && !close.dataset.armed){ close.dataset.armed = "1"; close.textContent = K.miss + " " + miss.length + "명 남았어요 · 한 번 더 누르면 끝내요"; return; }
+          if(miss.length && !close.dataset.armed){ close.dataset.armed = "1"; close.textContent = "한 번 더: " + K.done; close.title = K.miss + " " + miss.length + "명 남았어요. 한 번 더 누르면 끝내요"; say(K.miss + " " + miss.length + "명 남았어요. 한 번 더 누르면 끝내요."); return; }
           saveMemo(); store.updateCheck(c.id, { closed:true }); $("dayDlg").close(); say("'" + c.title + "' " + K.done.replace(" 끝내기", "") + "를 끝냈어요. Ctrl+Z로 되돌릴 수 있어요.");
         }, "목록에서 내리기 (학생 앱엔 마감된 제출물로)");
     const save = el("button",{type:"button",className:"btn"}, "저장");
     save.onclick = () => { saveMemo(); $("dayDlg").close(); say("✓ 저장했어요."); };
-    kids.push(el("div",{className:"actions"}, del, close, el("span",{className:"spacer"}), save));
+    kids.push(el("div",{className:"actions cfoot"}, del, close, el("span",{className:"spacer"}), save)); // 지우기·끝내기·닫기·저장 한 줄
   }
   modal((c.kind && c.kind !== "submit" ? "[" + K.tag + "] " : "") + c.title, ...kids);
 }
