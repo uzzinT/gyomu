@@ -3415,12 +3415,14 @@ function fileList(files, onRemove, onRename){
   }));
 }
 
-// 복사한 사진(캡처 등)을 Ctrl+V: 지금 열린 첨부 상자에 올림. 글자 칸에서 글자도 함께 복사됐으면 글자 붙여넣기를 그대로 둠
+// 복사한 사진(캡처 등)을 Ctrl+V: 지금 열린 첨부 상자에 올림. 글자 칸에서 글자도 함께 복사됐으면(표 빼고) 글자 붙여넣기를 그대로 둠
 let pasteTarget = null;
 document.addEventListener("paste", e => {
   const t = pasteTarget; if(!t || !t.box.isConnected) return;
   const imgs = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type)); if(!imgs.length) return;
-  if(/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) && e.clipboardData.getData("text/plain")) return;
+  // 엑셀·한글에서 복사한 표는 사진과 글자가 함께 옴: 표면 글자 칸에 있어도 사진으로 넣음
+  const table = /<table/i.test(e.clipboardData.getData("text/html"));
+  if(!table && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) && e.clipboardData.getData("text/plain")) return;
   e.preventDefault();
   const d = new Date(), p = n => String(n).padStart(2, "0"), stamp = ymd(d) + " " + p(d.getHours()) + "-" + p(d.getMinutes()) + "-" + p(d.getSeconds());
   t.addFiles(imgs.map((f, i) => new File([f], "붙여넣은 사진 " + stamp + (imgs.length > 1 ? " " + (i + 1) : "") + "." + ((f.type.split("/")[1] || "png").replace("jpeg", "jpg")), { type:f.type })));
