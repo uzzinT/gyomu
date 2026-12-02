@@ -1791,7 +1791,7 @@ function attDocs(){
     if(k) h.onclick = () => { const i = sorts.findIndex(x => x.k === k); if(i === 0) sorts[0].d *= -1; else { if(i > 0) sorts.splice(i, 1); sorts.unshift({ k, d:1 }); sorts.length = Math.min(sorts.length, 3); } draw(); }; return h; };
   const draw = () => { const t = q.value.trim().toLowerCase();
     const rows = D.recs.filter(r => (!stu.value || r.name === stu.value) && (!t || (r.name + " " + r.type + " " + r.reason + " " + r.num).toLowerCase().includes(t))
-      && (!s.value || !e.value || (r.startDate >= s.value && r.startDate <= e.value)) && (!hide.checked || pendingOf(r).length)).sort(cmp);
+      && (!s.value || !e.value || (r.startDate >= s.value && r.startDate <= e.value)) && (!hide.checked || pendingOf(r).length || !String(r.period).trim())).sort(cmp); // 교시를 아직 안 넣은 기록은 숨기지 않음
     if(!rows.length) return list.replaceChildren(el("p",{className:"hint"}, hide.checked ? "안 낸 서류가 없어요." : "조건에 맞는 기록이 없어요."));
     list.replaceChildren(docCards(rows), el("div",{className:"tt-wrap docwide"}, colResize(el("table",{className:"plan doctable"},
       el("thead",{}, el("tr",{}, th("date", "날짜/기간", "16%"), th("num", "이름", "13%"), th("type", "출결(교시)", "24%"), th("", "사유", "19%"), th("", "서류 상태 (클릭)"))),
