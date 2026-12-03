@@ -381,7 +381,7 @@ nav{margin-bottom:14px}
 .nrow span{overflow-wrap:anywhere;min-width:0}
 .nrow.done span{color:var(--muted);text-decoration:line-through}
 .nadd{display:flex;gap:6px;margin-top:10px}
-.nadd input{flex:1;min-width:0}.nadd>.btn{flex:none;align-self:center}
+.nadd input{flex:1;min-width:0}.nadd>.btn{flex:none;align-self:center}.nadd .tduebox{display:flex;gap:6px;flex:none;align-items:center}.nadd .tsave{min-width:2.4em;font-weight:700}
 .lessonrow{align-items:end}.lessonrow>label.inline{align-self:end;min-height:40px;display:flex;align-items:center}
 .notes .empty{border:0;padding:2px 0}
 .tapes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -3553,13 +3553,16 @@ function renderTodos(){
     if(focusId === "todoText" || focusId === "todoDue") setTimeout(() => { const f = $(focusId); if(!f) return; f.focus(); if(selAt != null) try{ f.setSelectionRange(selAt, selAt); }catch{} }, 0);
     const tc = window.fbCall ? el("select",{className:"field tcatsel",id:"todoCat","aria-label":"분류"}, el("option",{value:""}, "분류 없음"), ...todoCats().map(c => el("option",{value:c.id,selected:c.id === lastTcat}, c.name)), el("option",{value:"__edit"}, "✎ 분류 고치기…")) : null;
     if(tc) tc.onchange = () => { if(tc.value === "__edit"){ tc.value = lastTcat; return openTodoCats(); } lastTcat = tc.value; };
-    inp.onkeyup = e => {
-      if(e.key !== "Enter" || e.isComposing || !inp.value.trim()) return;
+    const add = () => {
+      if(!inp.value.trim()) return inp.focus();
       const text = inp.value.trim(), d = due.value; inp.value = ""; due.value = ""; todoDraft = { text:"", due:"" };
       store.addTodo({ text, detail:"", due:d, tcat:tc ? tc.value : "" });
       setTimeout(() => $("todoText")?.focus(), 30);
     };
-    parts.push(el("div",{className:"nadd"}, ...(tc ? [tc] : []), inp, due));
+    inp.onkeyup = e => { if(e.key === "Enter" && !e.isComposing) add(); };
+    const save = el("button",{type:"button",className:"btn small tsave",title:"할 일 저장","aria-label":"할 일 저장"}, "✓"); save.onclick = add;
+    // 마감일 칸이 다음 줄로 내려가도 저장 단추는 그 옆에 붙어 있게
+    parts.push(el("div",{className:"nadd"}, ...(tc ? [tc] : []), inp, el("span",{className:"tduebox"}, due, save)));
   }
   return el("section",{className:"panel notes todos"}, ...parts);
 }
