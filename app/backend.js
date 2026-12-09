@@ -411,6 +411,7 @@
         cool: cfg.cool && typeof cfg.cool === "object" ? { auto: cfg.cool.auto !== false, noDue: cfg.cool.noDue !== false, tcat: S(cfg.cool.tcat, 40) } : undefined, bells: cleanBells(cfg.bells), offWork: T.test(String(cfg.offWork)) ? cfg.offWork : undefined, onWork: T.test(String(cfg.onWork)) ? cfg.onWork : undefined,
         planRange: cfg.planRange && DATE_RE.test(String(cfg.planRange.s)) && DATE_RE.test(String(cfg.planRange.e)) ? { s: cfg.planRange.s, e: cfg.planRange.e } : undefined,
         planDays: cleanPlanDays(cfg.planDays),
+        curric: cfg.curric && typeof cfg.curric === "object" ? Object.fromEntries(Object.entries(cfg.curric).slice(0, 40).map(([k, v]) => [S(k, 30).trim(), S(v, 80000).trim()]).filter(([k, v]) => k && v)) : undefined,
         subjGroups: cfg.subjGroups && typeof cfg.subjGroups === "object" ? Object.fromEntries(Object.entries(cfg.subjGroups).slice(0, 60).map(([k, v]) => [S(k, 30).trim(), S(v, 30).trim()]).filter(([k, v]) => k && v && k !== v)) : undefined,
         areas: cfg.areas.map(a => {
           if (!/^[A-Za-z][\w-]{0,30}$/.test(String(a.id)) || seen[a.id]) fail("영역 형식이 올바르지 않아요."); seen[a.id] = true;

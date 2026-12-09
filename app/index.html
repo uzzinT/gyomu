@@ -747,6 +747,11 @@ tr.logrow:hover td{background:var(--paper2)}
 .hublesson{display:flex;flex-wrap:wrap;gap:4px;align-items:baseline;padding:8px 10px;border-radius:6px;background:color-mix(in srgb,var(--sun) 10%,var(--paper))}
 .hublesson b{color:var(--sun)}
 .hublesson small{color:var(--muted)}
+.curlist{margin:0 0 10px;padding-left:0;list-style:none;display:grid;gap:6px;font-size:.9rem;line-height:1.5}
+.curlist .curcode{color:var(--navy);white-space:nowrap;margin-right:4px}
+.curlist .curmore{display:block;color:var(--muted);font-size:.8rem;margin-top:2px}
+.curchips{flex-wrap:wrap;gap:4px}
+.curbase td:first-child{white-space:nowrap;font-weight:700}
 .hublogs,.hubfiles{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:.88rem}
 .hublogs li{cursor:pointer;padding:4px 6px;border-radius:4px}
 .hublogs li:hover{background:var(--paper2)}
@@ -1168,7 +1173,7 @@ nav .tabback:hover{background:rgba(255,255,255,.12);color:#fff}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="backend.js?v=9568ce57"></script>
+<script src="backend.js?v=4c19d6aa"></script>
 <style>
 #fbGate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--desk)}
 #fbGate .fbbox{background:var(--paper);border-radius:22px;padding:36px 32px;text-align:center;box-shadow:0 18px 40px -24px rgba(20,40,25,.35);max-width:340px}
@@ -4026,7 +4031,7 @@ function renderMyClasses(){
         p.total ? el("span",{className:"mcbar"}, el("i",{style:"width:" + Math.round(p.done / p.total * 100) + "%"})) : "");
       b.onclick = () => openClassHub(cls); return b;
   };
-  return el("section",{className:"panel myclasses"}, el("div",{className:"panel-head"}, el("h2",{}, "내 수업"), el("small",{className:"ncount"}, list.length ? list.length + "개 반" : "")),
+  return el("section",{className:"panel myclasses"}, el("div",{className:"panel-head"}, el("h2",{}, "내 수업"), el("small",{className:"ncount"}, list.length ? list.length + "개 반" : ""), el("div",{className:"tt-tools"}, navBtn("교육과정", () => openCurric(), "개정 교육과정 · 성취기준 보기"))),
     ...(list.length ? Object.keys(byGrade).sort((a, b) => a.localeCompare(b, "ko", { numeric:true })).map(g => el("div",{className:"mcgrade"},
       el("h3",{className:"mch"}, /^\d+$/.test(g) ? g + "학년" : g),
       ...Object.keys(byGrade[g]).sort((a, b) => a.localeCompare(b, "ko")).map(s => el("div",{className:"mcsubj"},
@@ -4051,6 +4056,70 @@ function openClassHub(cls){
     mine.length ? el("ul",{className:"hublogs"}, ...mine.slice(0, 6).map(l => { const li = el("li",{tabIndex:0}, el("span",{className:"d"}, dayLabel(parseYmd(l.date)) + " " + (Number(l.period) + 1) + "교시"), " " + logDesc(l));
       li.onclick = () => open(l); li.onkeydown = e => { if(e.key === "Enter") open(l); }; return li; })) : el("p",{className:"note"}, "아직 기록이 없어요. 시간표 칸을 눌러 적어요."),
     ...(files.length ? [el("h3",{className:"sub"}, "수업 파일 (" + files.length + ")"), el("ul",{className:"hubfiles"}, ...files.slice(0, 20).map(f => el("li",{}, el("span",{className:"d"}, dayLabel(parseYmd(f.date))), " ", el("a",{href:safeUrl(f.url) || "#",target:"_blank",rel:"noopener noreferrer"}, f.name))))] : []));
+}
+// ---------- 개정 교육과정: 과목 구조(기본) + 선생님이 붙여 넣은 성취기준을 과목·영역별로 ----------
+const CURRIC_BASE = { title:"2022 개정 교육과정 · 고등학교 과학", rows:[
+  ["공통","통합과학1, 통합과학2 (각 4학점) · 과학탐구실험1, 과학탐구실험2 (각 1학점)"],
+  ["일반 선택","물리학, 화학, 생명과학, 지구과학"],
+  ["진로 선택","역학과 에너지, 전자기와 양자, 물질과 에너지, 화학 반응의 세계, 세포와 물질대사, 생물의 유전, 지구시스템과학, 행성우주과학"],
+  ["융합 선택","과학의 역사와 문화, 기후변화와 환경생태, 융합과학 탐구"]],
+  notes:["적용: 2025년 고1 → 2026년 고2 → 2027년 고3 (그 전 입학생은 2015 개정)",
+    "총 192학점 = 교과 174 (필수 84 + 자율 90) + 창체 18 · 과학 필수 이수 10학점",
+    "선택 과목 기본 4학점, 1학점 범위에서 늘리거나 줄일 수 있음",
+    "선이수 권장: 역학과 에너지·전자기와 양자 ← 물리학 · 화학 반응의 세계 ← 화학 · 세포와 물질대사·생물의 유전 ← 생명과학 · 지구시스템과학·행성우주과학 ← 지구과학"] };
+// 성취기준 코드: [10통과1-01-01] (2022), [12생과Ⅱ01-01] (2015), [9과01-01]
+const CUR_CODE = /\[(\d{1,2}[^\]\s]{1,14}-\d{2})\]/;
+function parseCurric(text){
+  const out = []; let sec = null, last = null;
+  String(text || "").replace(new RegExp("\\s*(" + CUR_CODE.source + ")", "g"), "\n$1").split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach(l => {
+    const m = l.match(new RegExp("^" + CUR_CODE.source + "\\s*(.*)$"));
+    if(m){ if(!sec) out.push(sec = { h:"", items:[] }); sec.items.push(last = { code:m[1], text:m[2], more:[] }); return; }
+    // (1) 영역 · 1. · 가. 처럼 번호로 시작하거나, 아직 성취기준이 없으면 제목
+    if(!last || /^(\(\d+\)|\d+[.)]|[가-하][.)]|[①-⑳])\s*\S/.test(l)){ out.push(sec = { h:l, items:[] }); last = null; return; }
+    last.more.push(l);
+  });
+  return out.filter(s => s.items.length || s.h);
+}
+{ const p = parseCurric("생명과학\n(1) 생명 시스템\n[12생과01-01] 가를 설명한다. [12생과01-02] 나를 안다.\n해설 줄\n[10통과1-01-01] 다"); console.assert(p.length === 2 && p[1].items.length === 3 && p[1].items[1].more[0] === "해설 줄" && p[1].items[2].code === "10통과1-01-01", "parseCurric"); }
+let curricSel = "";
+function openCurric(sel = curricSel){
+  const cur = config.curric || {}, names = Object.keys(cur).sort((a, b) => a.localeCompare(b, "ko"));
+  if(!cur[sel]) sel = ""; curricSel = sel;
+  const chip = (label, v) => { const b = el("button",{type:"button",className:"btn small" + (v === sel ? "" : " ghost"),"aria-pressed":String(v === sel)}, label); b.onclick = () => openCurric(v); return b; };
+  const search = el("input",{className:"field",type:"search",placeholder:"성취기준 찾기 (예: 유전, 12생과)","aria-label":"성취기준 찾기"});
+  const body = el("div",{});
+  const item = it => el("li",{}, el("b",{className:"curcode"}, "[" + it.code + "]"), it.text, it.more.length ? el("small",{className:"curmore"}, it.more.join(" ")) : null);
+  const draw = () => {
+    const q = search.value.trim().toLowerCase();
+    if(q){
+      const hits = names.map(n => [n, parseCurric(cur[n]).flatMap(s => s.items).filter(it => (it.code + " " + it.text + " " + it.more.join(" ")).toLowerCase().includes(q))]).filter(([, l]) => l.length);
+      return body.replaceChildren(...(hits.length ? hits.flatMap(([n, l]) => [el("h3",{className:"sub"}, n + " (" + l.length + ")"), el("ol",{className:"curlist"}, ...l.map(item))]) : [el("p",{className:"note"}, names.length ? "찾는 성취기준이 없어요." : "아직 넣은 성취기준이 없어요.")]));
+    }
+    if(!sel) return body.replaceChildren(el("h3",{className:"sub"}, CURRIC_BASE.title),
+      el("div",{className:"tt-wrap"}, el("table",{className:"plan curbase"}, el("tbody",{}, ...CURRIC_BASE.rows.map(([a, b]) => el("tr",{}, el("td",{}, a), el("td",{}, b)))))),
+      el("ul",{className:"hint"}, ...CURRIC_BASE.notes.map(t => el("li",{}, t))),
+      el("p",{className:"note"}, names.length ? "위에서 과목을 누르면 성취기준을 영역별로 봐요." : "교육과정 문서(PDF·한글)에서 과목 성취기준을 복사해 [＋ 성취기준 넣기]에 붙여 넣으면 영역별로 정리돼요."));
+    const secs = parseCurric(cur[sel]), n = secs.reduce((a, s) => a + s.items.length, 0);
+    body.replaceChildren(el("div",{className:"actions"}, el("b",{}, sel + " · 성취기준 " + n + "개"), el("span",{className:"spacer"}), canWrite() ? navBtn("고치기", () => editCurric(sel), sel + " 성취기준 고치기") : null),
+      ...secs.flatMap(s => [s.h ? el("h3",{className:"sub"}, s.h) : null, s.items.length ? el("ol",{className:"curlist"}, ...s.items.map(item)) : null]).filter(Boolean));
+  };
+  search.oninput = draw; draw();
+  modal("개정 교육과정", el("div",{className:"actions curchips"}, chip("과목 구조", ""), ...names.map(n => chip(n, n)), canWrite() ? navBtn("＋ 성취기준 넣기", () => editCurric(""), "과목 성취기준 붙여 넣기") : null), search, body);
+}
+function editCurric(name){
+  const nm = el("input",{className:"field",value:name,maxLength:30,placeholder:"과목 이름 (예: 생명과학)","aria-label":"과목 이름"});
+  const ta = el("textarea",{className:"field",rows:14,"aria-label":"성취기준",placeholder:"교육과정 문서의 성취기준을 그대로 붙여 넣어요.\n예)\n(1) 생명 시스템의 구성\n[12생과01-01] …"});
+  ta.value = (config.curric || {})[name] || "";
+  const info = el("p",{className:"hint"});
+  const count = () => { const n = parseCurric(ta.value).reduce((a, s) => a + s.items.length, 0); info.textContent = n ? "성취기준 " + n + "개를 찾았어요. (1)·1.·가. 로 시작하는 줄은 영역 제목이 돼요." : "[12생과01-01]처럼 대괄호 코드로 시작하는 글을 성취기준으로 읽어요."; };
+  ta.oninput = count; count();
+  const put = async (c, go, ok) => { try{ await store.saveConfigPatch({ curric:c }); say(ok); $("dayDlg").close(); openCurric(go); }catch(e){ say(e?.message || "저장하지 못했어요."); } };
+  const save = el("button",{className:"btn",type:"button"}, "저장");
+  save.onclick = () => { const n = nm.value.trim(); if(!n) return say("과목 이름을 적어 주세요."); if(!ta.value.trim()) return say("성취기준을 붙여 넣어 주세요.");
+    const c = { ...(config.curric || {}) }; if(name && name !== n) delete c[name]; c[n] = ta.value.trim(); save.disabled = true; put(c, n, "✓ " + n + " 성취기준을 저장했어요."); };
+  const del = name ? navBtn("이 과목 지우기", () => { if(!confirm(name + " 성취기준을 지울까요?")) return; const c = { ...(config.curric || {}) }; delete c[name]; put(c, "", name + " 성취기준을 지웠어요."); }, "이 과목 성취기준 지우기") : null;
+  backTo = { fn:() => openCurric(name), at:Date.now() };
+  modal(name ? name + " 성취기준 고치기" : "성취기준 넣기", nm, ta, info, el("div",{className:"actions"}, del, el("span",{className:"spacer"}), save));
 }
 // 진도표를 같이 쓰는 교과 (예: B생과 → A생과). 설정의 subjGroups 로 선생님이 묶음
 const planSubj = cls => { let s = subjectOf(cls); const g = config.subjGroups || {}; for(let i = 0; i < 5 && g[s]; i++) s = g[s]; return s; };
