@@ -747,10 +747,20 @@ tr.logrow:hover td{background:var(--paper2)}
 .hublesson{display:flex;flex-wrap:wrap;gap:4px;align-items:baseline;padding:8px 10px;border-radius:6px;background:color-mix(in srgb,var(--sun) 10%,var(--paper))}
 .hublesson b{color:var(--sun)}
 .hublesson small{color:var(--muted)}
-.curlist{margin:0 0 10px;padding-left:0;list-style:none;display:grid;gap:6px;font-size:.9rem;line-height:1.5}
-.curlist .curcode{color:var(--navy);white-space:nowrap;margin-right:4px}
-.curlist .curmore{display:block;color:var(--muted);font-size:.8rem;margin-top:2px}
-.curchips{flex-wrap:wrap;gap:4px}
+#dayDlg:has(.curbox){width:min(900px,calc(100vw - 32px));height:min(700px,calc(100dvh - 32px))}
+.curbox{display:grid;gap:10px;min-width:0}
+.curtools{flex-wrap:wrap;gap:6px}
+.curgrps{display:grid;gap:6px;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.curgrp{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:8px;align-items:start}
+.curgrp>b{font-size:.8rem;color:var(--muted);padding-top:6px}
+.curgrp>div{display:flex;flex-wrap:wrap;gap:4px}
+.plan.curstd{min-width:0;font-size:.9rem;line-height:1.55}
+#dayDlg .curstd td{vertical-align:top}
+#dayDlg .curstd td:first-child{width:9.5em;white-space:nowrap;overflow-wrap:normal}
+.curstd .curcode{color:var(--navy);display:block}
+.curstd .curcp{margin-top:4px;padding:2px 8px;font-size:.75rem}
+.curstd .curmore{display:block;color:var(--muted);font-size:.8rem;margin-top:4px}
+@media (max-width:560px){#dayDlg .curstd td:first-child{width:7.5em}.curgrp{grid-template-columns:1fr;gap:2px}.curgrp>b{padding-top:0}}
 .curpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(14em,1fr));gap:2px 10px;margin:6px 0}
 .plan.curbase{min-width:0}#dayDlg .curbase td:first-child{width:5.5em;white-space:nowrap;overflow-wrap:normal;font-weight:700}
 .hublogs,.hubfiles{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:.88rem}
@@ -4091,18 +4101,30 @@ function parseCurric(text){
 }
 { const p = parseCurric("생명과학\n(1) 생명 시스템\n[12생과01-01] 가를 설명한다. [12생과01-02] 나를 안다.\n해설 줄\n[10통과1-01-01] 다"); console.assert(p.length === 2 && p[1].items.length === 3 && p[1].items[1].more[0] === "해설 줄" && p[1].items[2].code === "10통과1-01-01", "parseCurric"); }
 let curricSel = "";
+// 과목을 학년·선택 구분별로: 과목 구조 표의 이름 → 그 줄, 아니면 이름으로 짐작
+function curGroups(names){
+  const rows = CURRIC_BASE.rows.map(([g, t]) => [g === "공통" ? "고1 공통" : g, t.replace(/\([^)]*\)/g, "").split(/[,·]/).map(x => x.trim()).filter(Boolean)]);
+  const order = [...rows.map(r => r[0]), "중학교", "초등학교", "그 밖"], m = new Map(order.map(g => [g, []]));
+  names.forEach(n => m.get(rows.find(r => r[1].includes(n))?.[0] || (/중학/.test(n) ? "중학교" : /초등/.test(n) ? "초등학교" : "그 밖")).push(n));
+  return order.map(g => [g, m.get(g)]).filter(([, l]) => l.length);
+}
+{ const g = curGroups(["생명과학","통합과학1","중학교 과학","초등 과학 (3~4학년)","생물의 유전","내 과목"]); console.assert(g.map(x => x[0]).join() === "고1 공통,일반 선택,진로 선택,중학교,초등학교,그 밖" && g[0][1][0] === "통합과학1", "curGroups"); }
 function openCurric(sel = curricSel){
   const cur = config.curric || {}, names = Object.keys(cur).sort((a, b) => a.localeCompare(b, "ko"));
   if(!cur[sel]) sel = ""; curricSel = sel;
   const chip = (label, v) => { const b = el("button",{type:"button",className:"btn small" + (v === sel ? "" : " ghost"),"aria-pressed":String(v === sel)}, label); b.onclick = () => openCurric(v); return b; };
   const search = el("input",{className:"field",type:"search",placeholder:"성취기준 찾기 (예: 유전, 12생과)","aria-label":"성취기준 찾기"});
   const body = el("div",{});
-  const item = it => el("li",{}, el("b",{className:"curcode"}, "[" + it.code + "]"), it.text, it.more.length ? el("small",{className:"curmore"}, it.more.join(" ")) : null);
+  const cp = it => { const b = el("button",{type:"button",className:"btn ghost small curcp","aria-label":it.code + " 복사"}, "복사");
+    b.onclick = () => { const t = "[" + it.code + "] " + it.text; navigator.clipboard.writeText(t).then(() => say("✓ [" + it.code + "] 복사했어요."), () => copyText(t)); }; return b; };
+  const table = items => el("div",{className:"tt-wrap"}, el("table",{className:"plan curstd"}, el("tbody",{}, ...items.map(it => el("tr",{},
+    el("td",{}, el("b",{className:"curcode"}, "[" + it.code + "]"), cp(it)),
+    el("td",{}, it.text, it.more.length ? el("small",{className:"curmore"}, it.more.join(" ")) : null))))));
   const draw = () => {
     const q = search.value.trim().toLowerCase();
     if(q){
       const hits = names.map(n => [n, parseCurric(cur[n]).flatMap(s => s.items).filter(it => (it.code + " " + it.text + " " + it.more.join(" ")).toLowerCase().includes(q))]).filter(([, l]) => l.length);
-      return body.replaceChildren(...(hits.length ? hits.flatMap(([n, l]) => [el("h3",{className:"sub"}, n + " (" + l.length + ")"), el("ol",{className:"curlist"}, ...l.map(item))]) : [el("p",{className:"note"}, names.length ? "찾는 성취기준이 없어요." : "아직 넣은 성취기준이 없어요.")]));
+      return body.replaceChildren(...(hits.length ? hits.flatMap(([n, l]) => [el("h3",{className:"sub"}, n + " (" + l.length + ")"), table(l)]) : [el("p",{className:"note"}, names.length ? "찾는 성취기준이 없어요." : "아직 넣은 성취기준이 없어요.")]));
     }
     if(!sel) return body.replaceChildren(el("h3",{className:"sub"}, CURRIC_BASE.title),
       el("div",{className:"tt-wrap"}, el("table",{className:"plan curbase"}, el("tbody",{}, ...CURRIC_BASE.rows.map(([a, b]) => el("tr",{}, el("td",{}, a), el("td",{}, b)))))),
@@ -4110,10 +4132,13 @@ function openCurric(sel = curricSel){
       el("p",{className:"note"}, names.length ? "위에서 과목을 누르면 성취기준을 영역별로 봐요." : "교육과정 문서(PDF·한글)에서 과목 성취기준을 복사해 [＋ 성취기준 넣기]에 붙여 넣으면 영역별로 정리돼요."));
     const secs = parseCurric(cur[sel]), n = secs.reduce((a, s) => a + s.items.length, 0);
     body.replaceChildren(el("div",{className:"actions"}, el("b",{}, sel + " · 성취기준 " + n + "개"), el("span",{className:"spacer"}), canWrite() ? navBtn("고치기", () => editCurric(sel), sel + " 성취기준 고치기") : null),
-      ...secs.flatMap(s => [s.h ? el("h3",{className:"sub"}, s.h) : null, s.items.length ? el("ol",{className:"curlist"}, ...s.items.map(item)) : null]).filter(Boolean));
+      ...secs.flatMap(s => [s.h ? el("h3",{className:"sub"}, s.h) : null, s.items.length ? table(s.items) : null]).filter(Boolean));
   };
   search.oninput = draw; draw();
-  modal("개정 교육과정", el("div",{className:"actions curchips"}, chip("과목 구조", ""), ...names.map(n => chip(n, n)), canWrite() ? navBtn("＋ 성취기준 넣기", () => editCurric(""), "과목 성취기준 붙여 넣기") : null, canWrite() ? navBtn("📄 파일로 넣기", () => importCurric(), "교육과정 PDF에서 성취기준을 골라 정리해 넣기") : null), search, body);
+  const groups = curGroups(names).map(([g, l]) => el("div",{className:"curgrp"}, el("b",{}, g), el("div",{}, ...l.map(n => chip(n, n)))));
+  modal("개정 교육과정", el("div",{className:"curbox"},
+    el("div",{className:"actions curtools"}, chip("과목 구조", ""), canWrite() ? navBtn("＋ 성취기준 넣기", () => editCurric(""), "과목 성취기준 붙여 넣기") : null, canWrite() ? navBtn("📄 파일로 넣기", () => importCurric(), "교육과정 PDF에서 성취기준을 골라 정리해 넣기") : null),
+    groups.length ? el("div",{className:"curgrps"}, ...groups) : null, search, body));
 }
 // 교육과정 문서(PDF·TXT)에서 과목별 성취기준 + 해설을 뽑아 정리. 코드 앞부분(12생과)이 과목, 가운데 두 자리가 영역
 const STD_NAMES = { "4과":"초등 과학 (3~4학년)", "6과":"초등 과학 (5~6학년)", "9과":"중학교 과학", "10통과1":"통합과학1", "10통과2":"통합과학2", "10과탐1":"과학탐구실험1", "10과탐2":"과학탐구실험2",
