@@ -224,6 +224,8 @@ nav{margin-bottom:14px}
 .tgrid td.nowcell{outline:3px solid var(--sun);outline-offset:-3px;font-weight:700;background:color-mix(in srgb,var(--sun) 12%,var(--paper))}
 .tt td.nowcell{outline:3px solid var(--sun);outline-offset:-3px;font-weight:700;background:color-mix(in srgb,var(--sun) 12%,var(--paper))}
 .tt td.swap{background:color-mix(in srgb,var(--ochre) 22%,var(--paper));font-weight:600}
+.tt td.cover,.tgrid td.cover{background:color-mix(in srgb,var(--sky,#38bdf8) 18%,var(--paper));font-weight:600}.tgrid td.swap{background:color-mix(in srgb,var(--ochre) 22%,var(--paper));font-weight:600}
+.ttkind{display:block;font-size:.62rem;font-weight:700;color:var(--muted);line-height:1.1}.tgrid td{position:relative}
 .ttback{position:absolute;top:0;right:1px;border:0;background:none;color:var(--muted);font-size:.7rem;line-height:1;padding:2px;cursor:pointer}
 .ttback:hover{color:var(--ink)}
 
@@ -1166,7 +1168,7 @@ nav .tabback:hover{background:rgba(255,255,255,.12);color:#fff}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="backend.js?v=bfe0bff7"></script>
+<script src="backend.js?v=9568ce57"></script>
 <style>
 #fbGate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--desk)}
 #fbGate .fbbox{background:var(--paper);border-radius:22px;padding:36px 32px;text-align:center;box-shadow:0 18px 40px -24px rgba(20,40,25,.35);max-width:340px}
@@ -1374,6 +1376,7 @@ function apply(data){
   classRosters = data?.classRosters && typeof data.classRosters === "object" ? data.classRosters : {};
   classTT = data?.classTT && Array.isArray(data.classTT.cells) ? data.classTT : null;
   classTTs = data?.classTTs && typeof data.classTTs === "object" ? data.classTTs : {};
+  classOv = data?.classOv && typeof data.classOv === "object" ? data.classOv : {};
   attLocal = !!data?.attLocal;
   try{ attRefreshSoon(); }catch{} // 처음 불릴 때 출결 쪽이 아직 준비 전이면 건너뜀
   sheetInfo = data?.sheet && safeUrl(data.sheet.url) ? data.sheet : null;
@@ -1766,10 +1769,10 @@ function attSms(list){
   modal("학생·학부모 연락", el("p",{className:"hint"}, "휴대폰에서 누르면 문자 앱·전화가 열려요. 문자 내용은 출결 시트 '학생명부'의 메시지내용이에요."),
     ...list.map(k => { // 학생 줄과 학부모 줄을 같은 모양·같은 폭으로 (번호가 없어도 문자·전화 자리는 남김)
       const off = label => el("span",{className:"btn ghost small",style:"opacity:.35;pointer-events:none","aria-disabled":"true"}, label);
-      const line = (who, phone) => el("div",{className:"smsrow"}, el("span",{className:"smswho"}, who), el("span",{className:"smsnum" + (phone ? "" : " hint")}, phone || "번호 없음"),
-        el("span",{}), phone ? link("sms:" + phone + "?body=" + encodeURIComponent(k.msg || ""), "문자") : off("문자"), phone ? link("tel:" + phone, "전화") : off("전화"));
+      const line = (who, phone, msg) => el("div",{className:"smsrow"}, el("span",{className:"smswho"}, who), el("span",{className:"smsnum" + (phone ? "" : " hint")}, phone || "번호 없음"),
+        el("span",{}), phone ? link("sms:" + phone + (msg ? "?body=" + encodeURIComponent(msg) : ""), "문자") : off("문자"), phone ? link("tel:" + phone, "전화") : off("전화"));
       return el("div",{className:"smscard"}, el("div",{className:"smshead"}, el("b",{}, stuLabel(k.num, k.name)), el("span",{className:"spacer"}), navBtn("내용 복사", () => copyText(k.msg || "", "문자 내용"), "문자 내용 복사")),
-        el("p",{className:"smsmsg"}, k.msg || "(메시지 내용 없음)"), line("학생", k.sPhone), line("학부모", k.pPhone)); }));
+        el("p",{className:"smsmsg"}, k.msg || "(메시지 내용 없음)"), line("학생", k.sPhone), line("학부모", k.pPhone, k.msg)); })); // 학생 문자는 문구 없이
 }
 // 학생 한 명의 문자·전화 카드 (출결 연락·학급 학생 창이 같이 씀). tpl 을 주면 그 문구로 (없으면 출결 보호자 문구)
 function smsCard(k, tpl){
@@ -2091,7 +2094,7 @@ function normTT(t){
   for(const [d, o] of Object.entries(t?.overrides || {})){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < cutoff || !o || typeof o !== "object") continue;
     const clean = {};
-    for(const [k, v] of Object.entries(o)) if(/^\d+$/.test(k) && Number(k) < p) clean[k] = String(v ?? "").slice(0, 50);
+    for(const [k, v] of Object.entries(o)) if(/^k?\d+$/.test(k) && Number(k.replace("k", "")) < p) clean[k] = String(v ?? "").slice(0, 50); // k3 = 3교시가 교체·보강인지
     if(Object.keys(clean).length) overrides[d] = clean;
   }
   return { periods:p, cells, overrides };
@@ -2146,9 +2149,74 @@ async function saveTTNow(next, okMsg){
 }
 function setCell(key, i, val, base){
   const next = structuredClone(tt), o = next.overrides[key] || {};
-  if(val === null || val === base) delete o[i]; else o[i] = val;
+  if(val === null || val === base){ delete o[i]; delete o["k" + i]; } else o[i] = val;
   if(Object.keys(o).length) next.overrides[key] = o; else delete next.overrides[key];
   return saveTTNow(next);
+}
+// ---------- 수업 교체·보강 (내 시간표·우리 반 시간표 같은 방식) ----------
+// 날짜별로 { "3":"이날 3교시 값", "k3":"교체|2026-12-10|1" (그날 2교시와 바꿈) 또는 "보강|김선생 대신" }
+let classOv = {}, classWeek = 0;
+const wdOf = k => parseYmd(k).getDay() - 1;
+const TTSRC = {
+  my: { ov:() => tt.overrides, periods:() => tt.periods, base:(k, i) => cellsFor(k)[i]?.[wdOf(k)] || "", show:v => splitCell(v).filter(Boolean).join(" · "), save:ov => saveTTNow({ ...tt, overrides:ov }) },
+  cls: { ov:() => classOv, periods:() => classGrid()?.cells.length || 7, base:(k, i) => classGrid()?.cells[i]?.[wdOf(k)] || "", show:v => String(v || "").split("\n").filter(Boolean).join(" · "), save:ov => store.saveClassOv(ov) },
+};
+const slotVal = (src, k, i) => { const o = TTSRC[src].ov()[k]; return o && o[i] !== undefined ? o[i] : TTSRC[src].base(k, i); };
+const kindOf = (src, k, i) => { const [t = "", a = "", b = ""] = String(TTSRC[src].ov()[k]?.["k" + i] || "").split("|"); return t ? { t, d:t === "교체" ? a : "", p:b === "" ? -1 : Number(b), who:t === "보강" ? a : "" } : null; };
+const kindText = q => !q ? "" : q.t === "교체" ? (q.d ? dayLabel(parseYmd(q.d)) + " " + (q.p + 1) + "교시와 교체" : "교체") : "보강" + (q.who ? " · " + q.who : "");
+// 여러 칸을 한 번에: [[날짜, 교시, 값 또는 null(원래대로), 표시]]
+function ttChange(src, list){
+  const ov = structuredClone(TTSRC[src].ov());
+  list.forEach(([k, i, v, kind]) => { const o = ov[k] || {};
+    if(v === null){ delete o[i]; delete o["k" + i]; } else { o[i] = v; if(kind) o["k" + i] = kind; else delete o["k" + i]; }
+    if(Object.keys(o).length) ov[k] = o; else delete ov[k]; });
+  return TTSRC[src].save(ov);
+}
+// 교체한 칸을 되돌리면 맞바꾼 칸도 함께 되돌림
+function ttRevert(src, k, i){
+  const q = kindOf(src, k, i), list = [[k, i, null]];
+  if(q?.t === "교체" && q.d){ const b = kindOf(src, q.d, q.p); if(b?.t === "교체" && b.d === k && b.p === i) list.push([q.d, q.p, null]); }
+  return ttChange(src, list);
+}
+console.assert(kindText({ t:"보강", who:"김선생 대신" }) === "보강 · 김선생 대신");
+// 칸을 누르면: 먼저 교체/보강을 고르고, 교체는 어느 날 몇 교시와 바꿀지 고름
+function openChange(src, k, i, back){
+  const S = TTSRC[src], cur = slotVal(src, k, i), here = dayLabel(parseYmd(k)) + " " + (i + 1) + "교시", q = kindOf(src, k, i);
+  const err = el("div",{className:"err"}), pane = el("div",{}), save = el("button",{className:"btn",type:"button",disabled:true}, "저장");
+  let run = null;
+  const seg = [["교체","⇄ 교체"],["보강","＋ 보강"]].map(([m, l]) => { const b = el("button",{type:"button",className:"chip","aria-pressed":"false"}, l); b.onclick = () => draw(m); return b; });
+  function draw(m){
+    seg.forEach((b, n) => b.setAttribute("aria-pressed", String(["교체","보강"][n] === m))); err.textContent = ""; save.disabled = false;
+    if(m === "교체"){
+      const date = el("input",{type:"date",className:"field",value:k,"aria-label":"바꿀 날"}), per = el("select",{className:"field","aria-label":"바꿀 교시"});
+      const fill = () => { const dk = date.value, wd = dk ? parseYmd(dk).getDay() : 0;
+        per.replaceChildren(...(wd >= 1 && wd <= 5 ? Array.from({length:S.periods()}, (_, p) => el("option",{value:String(p),disabled:dk === k && p === i}, (p + 1) + "교시 · " + (S.show(slotVal(src, dk, p)) || "빈 시간")))
+          : [el("option",{value:""}, "주말이에요. 평일을 골라 주세요")]));
+        per.value = [...per.options].find(o => !o.disabled)?.value || ""; };
+      date.onchange = fill; fill();
+      pane.replaceChildren(el("p",{className:"hint"}, here + " (" + (S.show(cur) || "빈 시간") + ")을 어느 날 몇 교시와 바꿀까요? 두 칸이 서로 바뀌어요."),
+        el("div",{className:"two"}, el("label",{className:"memo-label"}, "바꿀 날", date), el("label",{className:"memo-label"}, "바꿀 교시", per)));
+      run = () => { const dk = date.value, p = per.value === "" ? -1 : Number(per.value);
+        if(!dk || p < 0 || wdOf(dk) < 0 || wdOf(dk) > 4) throw new Error("바꿀 날(평일)과 교시를 골라 주세요.");
+        return ttChange(src, [[k, i, slotVal(src, dk, p), "교체|" + dk + "|" + p], [dk, p, cur, "교체|" + k + "|" + i]]); };
+    } else {
+      const [a0, b0] = String(cur || "").split("\n");
+      const what = el("input",{className:"field",maxLength:30,value:src === "my" ? "" : a0 || "",placeholder:src === "my" ? "예: 2-3 국어" : "예: 국어"});
+      const who = el("input",{className:"field",maxLength:20,placeholder:src === "my" ? "예: 김선생" : "예: 김선생"});
+      pane.replaceChildren(el("p",{className:"hint"}, here + "에 " + (src === "my" ? "제가 들어가는 보강 수업을 적어요." : "들어오는 보강 수업을 적어요.")),
+        el("div",{className:"two"}, el("label",{className:"memo-label"}, src === "my" ? "보강 수업 (반 과목)" : "과목", what), el("label",{className:"memo-label"}, src === "my" ? "누구 대신 (선생님)" : "들어오는 선생님", who)));
+      run = () => { const w = what.value.trim(), t = who.value.trim();
+        if(!w) throw new Error(src === "my" ? "보강 수업을 적어 주세요." : "과목을 적어 주세요.");
+        return src === "my" ? ttChange(src, [[k, i, w, "보강|" + (t ? t + " 대신" : "")]]) : ttChange(src, [[k, i, w + (t ? "\n" + t : ""), "보강|"]]); };
+      setTimeout(() => what.focus(), 0);
+    }
+  }
+  save.onclick = async () => { save.disabled = true; try{ await run(); $("dayDlg").close(); say("✓ " + here + " 바꿨어요."); }catch(e){ save.disabled = false; err.textContent = e?.message && !e.code ? e.message : "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."; } };
+  const undo = q || S.ov()[k]?.[i] !== undefined ? navBtn("원래대로", async () => { try{ await ttRevert(src, k, i); $("dayDlg").close(); say("원래 시간표로 되돌렸어요."); }catch{ err.textContent = "되돌리지 못했어요."; } }, "이 칸 원래 시간표로") : "";
+  modal(here + " 수업 바꾸기",
+    q ? el("p",{className:"hint"}, "지금: " + (S.show(cur) || "빈 시간") + " · " + kindText(q)) : "",
+    el("div",{className:"chips"}, ...seg), pane, err,
+    el("div",{className:"actions"}, back ? navBtn("← 뒤로", back, "뒤로") : "", undo, el("span",{className:"spacer"}), save));
 }
 function renderTT(){
   const dates = weekDates(weekOff), today = ymd(new Date()), edit = canWrite();
@@ -2166,14 +2234,15 @@ function renderTT(){
       td.append(inp); setTimeout(() => { inp.focus(); inp.select(); }, 0);
     } else {
       td.append(cellView(has ? ov : r[j]));
+      const kq = kindOf("my", key, i); if(kq){ td.classList.remove("swap"); td.classList.add(kq.t === "보강" ? "cover" : "swap"); td.title = kindText(kq); td.append(el("span",{className:"ttkind"}, kq.t)); }
       const lg = logOf(key, i); if(lg) td.append(el("span",{className:"logmark",title:lg.text}, "✎"));
       if(has && edit){
         const back = el("button",{className:"ttback",type:"button",title:"기본 시간표로 되돌리기","aria-label":"기본 시간표로 되돌리기"}, "↺");
-        back.onclick = e => { e.stopPropagation(); setCell(key, i, null); };
+        back.onclick = e => { e.stopPropagation(); ttRevert("my", key, i); };
         td.append(back);
       }
       if(edit){
-        td.tabIndex = 0; td.title = "누르면 이날 수업을 바꾸거나 기록할 수 있어요";
+        td.tabIndex = 0; if(!kq) td.title = "누르면 이날 수업을 기록하거나 교체·보강할 수 있어요";
         td.onclick = () => openSlot(key, i, r[j]);
         td.onkeydown = e => { if(e.key === "Enter") td.onclick(); };
       }
@@ -3167,7 +3236,9 @@ function openSlot(key, i, base){
   const att = attachBox(lg?.files, edit);
   const recent = curClass ? logs.filter(l => l.cls === curClass && !(l.date === key && Number(l.period) === i)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5) : [];
   const err = el("div",{className:"err"});
+  const kq = kindOf("my", key, i);
   const kids = [
+    edit ? el("div",{className:"tt-tools"}, navBtn("⇄ 교체 · 보강", () => openChange("my", key, i, () => openSlot(key, i, base)), "다른 날 수업과 교체하거나 보강 넣기"), kq ? el("span",{className:"hint"}, kindText(kq)) : "") : null,
     el("div",{className:"two"}, el("label",{className:"memo-label"}, "이날 수업", cls), el("label",{className:"memo-label"}, "교실", room)),
     el("span",{className:"hint"}, "바꾸면 이날만 바뀌어요 (수업 교체). 기본: " + (splitCell(base).filter(Boolean).join(" · ") || "없음")),
     rosterRow(curClass),
@@ -3936,7 +4007,7 @@ function openCheckFind(){
 let plans = {}, planClass = "";
 const subjectOf = cls => String(cls || "").replace(/^\s*\d+\s*-\s*\d+\s*/, "").trim() || String(cls || "").trim();
 console.assert(subjectOf("2-3 국어") === "국어" && subjectOf("창체") === "창체");
-const classesKnown = () => [...new Set([...tt.cells.flat(), ...Object.values(tt.overrides).flatMap(o => Object.values(o))].map(v => splitCell(v)[0])
+const classesKnown = () => [...new Set([...tt.cells.flat(), ...Object.values(tt.overrides).flatMap(o => Object.entries(o).filter(([k]) => !k.startsWith("k")).map(([, v]) => v))].map(v => splitCell(v)[0])
   .concat(logs.map(l => l.cls)).filter(c => c && /\d+\s*-\s*\d+/.test(c)))].sort((a, b) => a.localeCompare(b, "ko"));
 // 교과 수업별 모음: 수업 시간 · 진도 · 기록 · 명렬표 · 파일을 한곳에
 const slotsOf = cls => DAYS.flatMap((d, j) => tt.cells.map((r, i) => splitCell(r[j])[0] === cls ? d + " " + (i + 1) + "교시" : "").filter(Boolean)); // 요일 순
@@ -4364,12 +4435,14 @@ function openKid(no, again){
   // 연락처: 출결 탭 연락하기와 같은 문자·전화 카드 (보호자 문자는 '안녕하세요, 어머님/아버님.'으로 시작)
   const ct = contactOf(s.no);
   const kids = [box, smsCard({ num:s.no, name:s.name, stu:{ ...s, phone:ct.phone || s.phone, parents:s.parents?.length ? s.parents : ct.pPhone ? [{ rel:ct.rel, phone:ct.pPhone }] : [] } }, "안녕하세요, {학부모}.")];
-  if(window.fbCall) kids.push(el("div",{className:"actions"}, navBtn("🔔 개별 알림 보내기", () => { $("dayDlg").close(); openStudentMsg(null, { nos:[s.no] }); }, s.name + "에게 알림 앱 개별 알림")));
+  const row = el("div",{className:"actions"}); // 개별 알림 · 사진 단추는 한 줄에
+  if(window.fbCall) row.append(navBtn("🔔 개별 알림 보내기", () => { $("dayDlg").close(); openStudentMsg(null, { nos:[s.no] }); }, s.name + "에게 알림 앱 개별 알림"));
   if(canWrite()){
     const file = el("input",{type:"file",accept:"image/*",hidden:true});
     file.onchange = async () => { const f = file.files[0]; file.value = ""; if(f && await uploadKidPhotos([f], s)) openKid(no); };
-    kids.push(file, el("div",{className:"actions"}, navBtn(s.photo ? "사진 바꾸기" : "사진 올리기", () => file.click(), s.name + " 사진 올리기")));
+    row.append(file, navBtn(s.photo ? "사진 바꾸기" : "사진 올리기", () => file.click(), s.name + " 사진 올리기"));
   }
+  if(row.childNodes.length) kids.push(row);
   // 특이사항 · 파일 (이 학생만)
   const memo = el("textarea",{id:"kidMemo",rows:4,maxLength:2000,value:s.memo || "",placeholder:"특이사항 (상담, 건강, 연락 등)",readOnly:!canWrite()});
   const att = attachBox(s.files, canWrite()), err = el("div",{className:"err"});
@@ -4549,12 +4622,24 @@ function renderClassTT(){
     const f = file.files[0]; file.value = ""; if(!f) return;
     try{ say((await importRows("class", await sheetsFromFile(f))) + "을(를) 넣었어요."); }catch(e){ say(e?.message && !e.code ? e.message : "불러오지 못했어요."); }
   };
-  const tools = edit ? el("div",{className:"tt-tools"}, file, navBtn(g ? "고치기" : "직접 입력", openClassTTEdit, "우리 반 시간표 직접 입력"),
+  const wk = g ? [navBtn("‹", () => { classWeek--; render(); }, "지난주"), navBtn("이번 주", () => { classWeek = 0; render(); }, "이번 주", classWeek === 0), navBtn("›", () => { classWeek++; render(); }, "다음 주")] : [];
+  const tools = edit ? el("div",{className:"tt-tools"}, ...wk, file, navBtn(g ? "고치기" : "직접 입력", openClassTTEdit, "우리 반 시간표 직접 입력"),
     navBtn("올리기", () => file.click(), "학반 시간표 엑셀 올리기"), templateBtn("학반 시간표 양식.xlsx")) : "";
   return el("section",{className:"panel notes classtt"},
     el("div",{className:"panel-head"}, el("h2",{}, "우리 반 시간표"), tools),
-    g ? el("div",{className:"tt-wrap"}, gridTable(g.cells, null, ttMark()))
+    g ? classWeekTable(g.cells, edit)
       : el("p",{className:"note"}, "학반 시간표 엑셀을 올리거나 '직접 입력'으로 써 주세요. 전체 교사 시간표가 있고 우리 반(설정)을 정해 두면 자동으로 만들어져요."));
+}
+// 우리 반 시간표 한 주 (날짜별 교체·보강을 반영, 칸을 누르면 교체·보강)
+function classWeekTable(cells, edit){
+  const dates = weekDates(classWeek), today = ymd(new Date()), M = classWeek === 0 ? ttMark() : null;
+  return el("div",{className:"tt-wrap"}, el("table",{className:"plan tgrid"},
+    el("thead",{}, el("tr",{}, el("th",{}, "교시"), ...dates.map((d, j) => el("th",{className:ymd(d) === today ? "on" : ""}, DAYS[j], el("small",{}, " " + (d.getMonth() + 1) + "/" + d.getDate()))))),
+    el("tbody",{}, ...cells.map((r, p) => el("tr",{}, el("th",{}, String(p + 1)), ...dates.map((d, j) => {
+      const k = ymd(d), q = kindOf("cls", k, p), td = el("td",{className:(markCls(M, p, j) + (q ? q.t === "보강" ? " cover" : " swap" : "")).trim()}, cellView(slotVal("cls", k, p)));
+      if(q){ td.title = kindText(q); td.append(el("span",{className:"ttkind"}, q.t)); }
+      if(edit){ td.tabIndex = 0; td.style.cursor = "pointer"; td.onclick = () => openChange("cls", k, p); td.onkeydown = e => { if(e.key === "Enter") td.onclick(); }; }
+      return td; }))))));
 }
 // 직접 입력: 칸마다 '과목 / 선생님'
 function openClassTTEdit(){
@@ -5444,6 +5529,7 @@ const store = {
   saveClassRosters: async list => apply(await call("saveClassRosters", list)),
   importArchive: async (year, parts) => apply(await call("importFromArchive", year, parts)),
   saveClassTT: async t => apply(await call("saveClassTT", t)),
+  saveClassOv: async o => apply(await call("saveClassOv", o)),
   saveClassTTs: async (l, replace) => apply(await call("saveClassTTs", l, replace)),
   saveAllTT: async t => apply(await call("saveAllTT", t)),
   readSheet: url => call("readSheet", url),
@@ -5497,6 +5583,7 @@ wrapUndo("saveStudents", () => { const old = structuredClone(students); return [
 wrapUndo("saveRoster", cls => { const old = { roster:"", photo:"", key:"", ...structuredClone(rosters[cls] || {}) }; return ["명렬표 연결", () => store.saveRoster(cls, old)]; });
 wrapUndo("savePlan", subj => { const old = structuredClone(plans[subj] || []); return ["진도표 계획", () => store.savePlan(subj, old)]; });
 wrapUndo("saveClassTTs", () => { const old = structuredClone(classTTs); return Object.keys(old).length ? ["학반 시간표", () => store.saveClassTTs(Object.entries(old).map(([code, c]) => ({ code, ...c })), true)] : null; });
+wrapUndo("saveClassOv", () => { const old = structuredClone(classOv); return ["우리 반 시간표 교체·보강", () => store.saveClassOv(old)]; });
 wrapUndo("saveClassTT", () => { const old = structuredClone(classTT); return old ? ["우리 반 시간표", () => store.saveClassTT(old)] : null; });
 wrapUndo("saveConfigPatch", p => { const old = before(config, p); return ["설정", () => store.saveConfigPatch(old)]; });
 wrapUndo("pin", it => ["바로 가기", () => store.pin(it)]);

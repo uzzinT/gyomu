@@ -347,6 +347,11 @@
     Object.keys(o).filter(k => DATE_RE.test(k) && (o[k] === "on" || o[k] === "off")).sort().slice(-300).forEach(k => { out[k] = o[k]; }); return out; };
   const SHEET_URL_RE = /^https:\/\/docs\.google\.com\/spreadsheets\/[^\s]+$/;
   const cleanSources = s => { const out = {}; ["my", "class", "all", "events"].forEach(k => { if (s && SHEET_URL_RE.test(String(s[k] || ""))) out[k] = String(s[k]); }); return out; };
+  // 날짜별 시간표 바꿈: { 날짜: { "3": 값, "k3": "교체|날짜|교시" 또는 "보강|…" } }
+  const cleanOv = (src, periods) => { const out = {};
+    Object.keys(src && typeof src === "object" ? src : {}).forEach(d => { const o = src[d]; if (!DATE_RE.test(d) || !o || typeof o !== "object") return;
+      const c = {}; Object.keys(o).forEach(k => { if (/^k?\d+$/.test(k) && Number(k.replace("k", "")) < periods) c[k] = S(o[k], 50); }); if (Object.keys(c).length) out[d] = c; });
+    return out; };
   const ttCells = (cells, rows) => (Array.isArray(cells) ? cells : []).slice(0, rows).map(r => (Array.isArray(r) ? r : []).slice(0, 5).map(v => S(v, 60)));
   const teacherCells = cells => Array.from({ length: 5 }, (_, d) => Array.from({ length: 10 }, (_, p) => S(cells && cells[d] && cells[d][p], 60)));
   const ATT_STATUS = ["", "결석", "지각", "조퇴", "결과", "기타"];
@@ -362,7 +367,7 @@
       archives: Object.entries(cfgGet("archives") || {}).sort().reverse().map(([y, id]) => ({ year: Number(y), url: "https://docs.google.com/spreadsheets/d/" + id + "/edit" })),
       folder: (() => { const y = curYear(), id = ((cfgGet("drive") || {}).years || {})[y]; return id ? { year: y, url: "https://drive.google.com/drive/folders/" + id } : null; })(),
       links: driveLinks(),
-      plans: cfgGet("plans") || {}, rosters: cfgGet("rosters") || {}, students: cfgGet("students") || [], classTT: cfgGet("classTT"), classTTs: cfgGet("classTTs") || {}, attLocal: !!cfgGet("attMoved"),
+      plans: cfgGet("plans") || {}, rosters: cfgGet("rosters") || {}, students: cfgGet("students") || [], classTT: cfgGet("classTT"), classTTs: cfgGet("classTTs") || {}, classOv: cfgGet("classOv") || {}, attLocal: !!cfgGet("attMoved"),
       classRosters: get("classRosters"), allTT: teachers.length ? { periods: Number(cfgGet("periods")) || 7, teachers } : null, sheet: null,
       events: get("events"), memos, dues, memoFiles,
       // 학사일정 행사 하나마다 글·마감·사진·파일 ('날짜|행사 이름' 으로 찾음: 학사일정을 다시 불러와도 그대로 남게)
@@ -383,11 +388,10 @@
       const periods = Number(t && t.periods);
       if (!(periods >= 1 && periods <= 10) || !Array.isArray(t.cells) || t.cells.length !== periods) fail("시간표 형식이 올바르지 않아요.");
       const cells = t.cells.map(r => { if (!Array.isArray(r) || r.length !== 5) fail("시간표 형식이 올바르지 않아요."); return r.map(v => S(v, 50).trim()); });
-      const overrides = {};
-      Object.keys(t.overrides || {}).forEach(d => { const o = t.overrides[d]; if (!DATE_RE.test(d) || !o || typeof o !== "object") return;
-        const c = {}; Object.keys(o).forEach(k => { if (/^\d+$/.test(k) && Number(k) < periods) c[k] = S(o[k], 50); }); if (Object.keys(c).length) overrides[d] = c; });
-      await cfgPut({ timetable: { periods, cells, overrides } }); return getAll();
+      await cfgPut({ timetable: { periods, cells, overrides: cleanOv(t.overrides, periods) } }); return getAll();
     },
+    // 우리 반 시간표 날짜별 교체·보강 (형식은 내 시간표 overrides 와 같음)
+    async saveClassOv(o) { await cfgPut({ classOv: cleanOv(o, 10) }); return getAll(); },
     async addLink(p) { const b = cleanBase(p); await put("items", get("items").concat({ ...b, id: uuid(), kind: "link", url: safeUrl(p.url), fileId: "", fileName: "", size: 0, term: termOf(p.term), createdAt: Date.now(), pinned: false, body: "" })); return getAll(); },
     async addMemo(p) { const b = cleanBase(p); await put("items", get("items").concat({ ...b, id: uuid(), kind: "memo", url: "", fileId: "", fileName: "", size: 0, body: S(p.body, 2000).trim(), term: termOf(p.term), createdAt: Date.now(), pinned: false })); return getAll(); },
     async updateItem(p) { const b = cleanBase(p); await patchRow("items", p.id, o => { Object.assign(o, b); if (o.kind === "link" && p.url) o.url = safeUrl(p.url); if (o.kind === "memo" && "body" in p) o.body = S(p.body, 2000).trim(); return o; }); return getAll(); },
