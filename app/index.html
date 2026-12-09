@@ -1041,7 +1041,8 @@ body.onhome .tt th,body.onhome .tt td{height:46px!important;padding:4px 3px!impo
 .smsrow .btn,.smshead .btn{display:inline-flex;align-items:center;justify-content:center;min-width:4.6em;text-align:center}
 .smsrow .btn{min-width:3em;min-height:26px;padding:2px 8px;font-size:.75rem} /* 문자·전화 단추는 작게 */
 .smshead .spacer,.smsrow .spacer{flex:1}
-.smsrow{display:grid;grid-template-columns:5em 11em 1fr auto auto;align-items:center}
+.smsrow{display:grid;grid-template-columns:5em minmax(0,11em) minmax(0,1fr) auto auto;align-items:center}.smscard,.smsrow>*{min-width:0}.smsnum{width:auto;overflow-wrap:anywhere} /* 휴대폰에서 창 밖으로 넘치지 않게 번호 칸이 줄어듦 */
+@media (max-width:420px){.smscard{padding:12px}.smsrow{grid-template-columns:4em minmax(0,1fr) 0 auto auto;gap:5px}.smswho{min-width:0;font-size:.8rem}.smsnum{white-space:nowrap;font-size:.8rem}.smsrow .btn{min-width:2.6em;padding:2px 6px}}
 .smsrow .spacer{display:none}
 .taborder{display:grid;gap:4px}
 /* 따로 쓰는 앱 탭: 남은 화면 높이만큼 */
@@ -1761,15 +1762,7 @@ function attSms(list){
   list = list.map(k => { const s = students.find(x => String(x.no) === String(Number(k.num) || k.num)); return s ? { ...k, stu:s } : k; });
   const fixMsg = navBtn("문구 고치기", () => modal("보호자 문자 문구", guardianMsgBox(() => attSms(list)), el("div",{className:"actions"}, navBtn("← 연락하기로", () => attSms(list), "연락하기 창으로"))), "보호자 문자 문구 고치기", !canWrite());
   if(list.some(k => k.stu)) return modal("학생·학부모 연락", el("div",{className:"actions"}, el("span",{className:"spacer"}), fixMsg), el("p",{className:"hint"}, "휴대폰에서 누르면 문자 앱·전화가 열려요. 번호·호칭은 설정 → 학기 초 세팅의 '학생 명단'(학급 입력 시트), 문구는 '학생별 설정'에서 바꿔요."),
-    ...list.map(k => {
-      const s = k.stu || { name:k.name, phone:k.sPhone, parents:k.pPhone ? [{ rel:k.pRel, phone:k.pPhone }] : [] };
-      const off = label => el("span",{className:"btn ghost small",style:"opacity:.35;pointer-events:none","aria-disabled":"true"}, label);
-      const line = (who, phone, msg) => el("div",{className:"smsrow"}, el("span",{className:"smswho"}, who), el("span",{className:"smsnum" + (phone ? "" : " hint")}, phone || "번호 없음"),
-        el("span",{}), phone ? link("sms:" + phone + (msg ? "?body=" + encodeURIComponent(msg) : ""), "문자") : off("문자"), phone ? link("tel:" + phone, "전화") : off("전화"));
-      const ps = [0, 1].map(i => s.parents?.[i]).filter(Boolean), first = ps[0] ? fillGMsg(s, ps[0]) : "";
-      return el("div",{className:"smscard"}, el("div",{className:"smshead"}, el("b",{}, stuLabel(k.num, k.name)), el("span",{className:"spacer"}), navBtn("내용 복사", () => copyText(first, "문자 내용"), "문자 내용 복사", !first)),
-        el("p",{className:"smsmsg"}, first || "(보호자 번호 없음)"), line("학생", s.phone),
-        ...(ps.length ? ps.map((p, i) => line("보호자" + (i + 1) + (p.rel ? " (" + p.rel + ")" : ""), p.phone, fillGMsg(s, p))) : [line("보호자", "")])); }));
+    ...list.map(k => smsCard(k)));
   modal("학생·학부모 연락", el("p",{className:"hint"}, "휴대폰에서 누르면 문자 앱·전화가 열려요. 문자 내용은 출결 시트 '학생명부'의 메시지내용이에요."),
     ...list.map(k => { // 학생 줄과 학부모 줄을 같은 모양·같은 폭으로 (번호가 없어도 문자·전화 자리는 남김)
       const off = label => el("span",{className:"btn ghost small",style:"opacity:.35;pointer-events:none","aria-disabled":"true"}, label);
@@ -1777,6 +1770,18 @@ function attSms(list){
         el("span",{}), phone ? link("sms:" + phone + "?body=" + encodeURIComponent(k.msg || ""), "문자") : off("문자"), phone ? link("tel:" + phone, "전화") : off("전화"));
       return el("div",{className:"smscard"}, el("div",{className:"smshead"}, el("b",{}, stuLabel(k.num, k.name)), el("span",{className:"spacer"}), navBtn("내용 복사", () => copyText(k.msg || "", "문자 내용"), "문자 내용 복사")),
         el("p",{className:"smsmsg"}, k.msg || "(메시지 내용 없음)"), line("학생", k.sPhone), line("학부모", k.pPhone)); }));
+}
+// 학생 한 명의 문자·전화 카드 (출결 연락·학급 학생 창이 같이 씀). tpl 을 주면 그 문구로 (없으면 출결 보호자 문구)
+function smsCard(k, tpl){
+  const link = (href, label) => el("a",{className:"btn ghost small",href}, label);
+  const s = k.stu || { name:k.name, phone:k.sPhone, parents:k.pPhone ? [{ rel:k.pRel, phone:k.pPhone }] : [] };
+  const off = label => el("span",{className:"btn ghost small",style:"opacity:.35;pointer-events:none","aria-disabled":"true"}, label);
+  const line = (who, phone, msg) => el("div",{className:"smsrow"}, el("span",{className:"smswho"}, who), el("span",{className:"smsnum" + (phone ? "" : " hint")}, phone || "번호 없음"),
+    el("span",{}), phone ? link("sms:" + phone + (msg ? "?body=" + encodeURIComponent(msg) : ""), "문자") : off("문자"), phone ? link("tel:" + phone, "전화") : off("전화"));
+  const ps = [0, 1].map(i => s.parents?.[i]).filter(Boolean), first = ps[0] ? fillGMsg(s, ps[0], tpl) : "";
+  return el("div",{className:"smscard"}, el("div",{className:"smshead"}, el("b",{}, stuLabel(k.num, k.name)), el("span",{className:"spacer"}), navBtn("내용 복사", () => copyText(first, "문자 내용"), "문자 내용 복사", !first)),
+    el("p",{className:"smsmsg"}, first || "(보호자 번호 없음)"), line("학생", s.phone),
+    ...(ps.length ? ps.map((p, i) => line("보호자" + (i + 1) + (p.rel ? " (" + p.rel + ")" : ""), p.phone, fillGMsg(s, p, tpl))) : [line("보호자", "")]));
 }
 // 2. 서류 관리 (+ 휴지통)
 function attDocs(){
@@ -4356,12 +4361,9 @@ function openKid(no, again){
     call("getStudentPhoto", s.photo).then(src => { if(typeof src === "string" && src.startsWith("data:image/")) box.replaceChildren(el("img",{className:"kidphoto",src,alt:s.name + " 사진"})); })
       .catch(e => box.replaceChildren(el("p",{className:"note"}, e?.message || "사진을 불러오지 못했어요."))); };
   if(s.photo) box.append(navBtn("📷 사진 보기", showPic, s.name + " 사진 보기"));
-  // 연락처: 누르면 전화·문자 (휴대폰에서)
-  // 연락처는 출결 시트 '학생명부' 한 곳 (없으면 교무수첩 명단). 학생 줄과 학부모 줄은 같은 모양·같은 폭
-  const num = p => String(p || "").replace(/[^\d+]/g, ""), call1 = (label, p) => el("div",{className:"kidtel"}, el("span",{}, label),
-    num(p) ? el("a",{href:"tel:" + num(p)}, "📞 " + phoneOf(p)) : el("span",{className:"hint"}, "번호 없음"), num(p) ? el("a",{className:"smsmini",href:"sms:" + num(p)}, "문자") : el("span",{}));
+  // 연락처: 출결 탭 연락하기와 같은 문자·전화 카드 (보호자 문자는 '안녕하세요, 어머님/아버님.'으로 시작)
   const ct = contactOf(s.no);
-  const kids = [box, el("div",{className:"kidtels"}, call1("학생", ct.phone), call1("학부모", ct.pPhone))];
+  const kids = [box, smsCard({ num:s.no, name:s.name, stu:{ ...s, phone:ct.phone || s.phone, parents:s.parents?.length ? s.parents : ct.pPhone ? [{ rel:ct.rel, phone:ct.pPhone }] : [] } }, "안녕하세요, {학부모}.")];
   if(window.fbCall) kids.push(el("div",{className:"actions"}, navBtn("🔔 개별 알림 보내기", () => { $("dayDlg").close(); openStudentMsg(null, { nos:[s.no] }); }, s.name + "에게 알림 앱 개별 알림")));
   if(canWrite()){
     const file = el("input",{type:"file",accept:"image/*",hidden:true});
