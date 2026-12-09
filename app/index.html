@@ -4050,7 +4050,7 @@ function renderMyClasses(){
         p.total ? el("span",{className:"mcbar"}, el("i",{style:"width:" + Math.round(p.done / p.total * 100) + "%"})) : "");
       b.onclick = () => openClassHub(cls); return b;
   };
-  return el("section",{className:"panel myclasses"}, el("div",{className:"panel-head"}, el("h2",{}, "내 수업"), el("small",{className:"ncount"}, list.length ? list.length + "개 반" : ""), el("div",{className:"tt-tools"}, navBtn("교육과정", () => openCurric(), "개정 교육과정 · 성취기준 보기"))),
+  return el("section",{className:"panel myclasses"}, el("div",{className:"panel-head"}, el("h2",{}, "내 수업"), el("small",{className:"ncount"}, list.length ? list.length + "개 반" : ""), el("div",{className:"tt-tools"}, navBtn("교육과정", () => openCurric(""), "개정 교육과정 · 성취기준 보기"))),
     ...(list.length ? Object.keys(byGrade).sort((a, b) => a.localeCompare(b, "ko", { numeric:true })).map(g => el("div",{className:"mcgrade"},
       el("h3",{className:"mch"}, /^\d+$/.test(g) ? g + "학년" : g),
       ...Object.keys(byGrade[g]).sort((a, b) => a.localeCompare(b, "ko")).map(s => el("div",{className:"mcsubj"},
