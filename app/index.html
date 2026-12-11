@@ -1135,6 +1135,8 @@ nav .tabback:hover{background:rgba(255,255,255,.12);color:#fff}
   body.onhome .home4 .col:nth-child(2)>.tt th,body.onhome .home4 .col:nth-child(2)>.tt td{height:36px!important;padding:1px 2px!important;line-height:1.15}
 }
 @media (min-width:1000px) and (max-width:1150px) and (min-height:620px){body.onhome .home4{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}}
+/* 시간표 날짜 머리: 요일·날짜·표시(금 시간표·시험)까지 들어가는 높이로 늘 같게, 표시가 없으면 가운데 */
+body .tt thead th,body.onhome .home4 .col:nth-child(2)>.tt thead th{height:44px!important;vertical-align:middle}
 </style>
 </head>
 <body>
@@ -1214,7 +1216,7 @@ nav .tabback:hover{background:rgba(255,255,255,.12);color:#fff}
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "0d287a8021";
+(() => { const MINE = "1f258645c0";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -2266,7 +2268,7 @@ function renderTT(){
   const offs = dates.map(d => { const k = ymd(d), o = dayOff(k); return o && tt.overrides[k] && Object.keys(tt.overrides[k]).some(x => !x.startsWith("k")) ? null : o; }); // 그날 따로 고친 칸이 있으면 수업 시간표대로
   const cols = dates.map(d => colOf(ymd(d)));
   const head = el("tr",{}, el("th",{}, "교시"), ...dates.map((d, j) =>
-    el("th",{className: ymd(d) === today ? "on" : ""}, DAYS[j], el("small",{}, (d.getMonth() + 1) + "/" + d.getDate()), offs[j]?.exams.some(x => x.p) ? el("small",{className:"ttoffwhy"}, offs[j].why) : !offs[j] && cols[j] !== j ? el("small",{className:"ttoffwhy"}, DAYS[cols[j]] + " 시간표") : el("small",{className:"ttoffwhy","aria-hidden":"true"}, "\u00a0"))));  // 늘 한 줄 비워 둬서 머리 높이가 주마다 같게
+    el("th",{className: ymd(d) === today ? "on" : ""}, DAYS[j], el("small",{}, (d.getMonth() + 1) + "/" + d.getDate()), offs[j]?.exams.some(x => x.p) ? el("small",{className:"ttoffwhy"}, offs[j].why) : !offs[j] && cols[j] !== j ? el("small",{className:"ttoffwhy"}, DAYS[cols[j]] + " 시간표") : null)));
   const B = bells(), M = weekOff === 0 ? ttMark() : null, wkTerm = autoTerm(dates[0]), wkCells = cellsFor(ymd(dates[0])), past = wkCells !== tt.cells;
   const exTxt = x => [x.s ? el("small",{}, x.s + "~" + x.e) : null, x.t];
   const exClick = (td, key) => { if(canWrite()){ td.tabIndex = 0; td.title = "시험 시간표 넣기·고치기"; td.onclick = () => openExams(key); td.onkeydown = e => { if(e.key === "Enter") td.onclick(); }; } return td; };
