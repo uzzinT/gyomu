@@ -224,7 +224,7 @@ nav{margin-bottom:14px}
 .tgrid td.nowcell{outline:3px solid var(--sun);outline-offset:-3px;font-weight:700;background:color-mix(in srgb,var(--sun) 12%,var(--paper))}
 .tt td.nowcell{outline:3px solid var(--sun);outline-offset:-3px;font-weight:700;background:color-mix(in srgb,var(--sun) 12%,var(--paper))}
 .tt td.swap{background:color-mix(in srgb,var(--ochre) 22%,var(--paper));font-weight:600}
-.tt td.cut{background:repeating-linear-gradient(135deg,var(--paper),var(--paper) 6px,color-mix(in srgb,var(--danger) 10%,var(--paper)) 6px,color-mix(in srgb,var(--danger) 10%,var(--paper)) 12px)}.tt td.cut .ttkind{color:var(--danger)}.tt td.cut .cutwhy{display:block;font-size:.72rem;font-weight:700;color:var(--danger);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tt td.cut{background:repeating-linear-gradient(135deg,var(--paper),var(--paper) 6px,color-mix(in srgb,var(--danger) 10%,var(--paper)) 6px,color-mix(in srgb,var(--danger) 10%,var(--paper)) 12px)}.tt td.cut .ttkind{color:var(--danger)}.tt td.ttoff.cutday{cursor:pointer}.tt td.ttoff.cutday b{color:var(--danger)}.tt td.cut .cutwhy{display:block;font-size:.72rem;font-weight:700;color:var(--danger);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tt td.cover,.tgrid td.cover{background:color-mix(in srgb,var(--sky,#38bdf8) 18%,var(--paper));font-weight:600}.tgrid td.swap{background:color-mix(in srgb,var(--ochre) 22%,var(--paper));font-weight:600}
 .tt td.ttoff{vertical-align:middle;background:repeating-linear-gradient(135deg,var(--paper),var(--paper) 8px,color-mix(in srgb,var(--line) 45%,var(--paper)) 8px,color-mix(in srgb,var(--line) 45%,var(--paper)) 16px);color:var(--muted)}
 .tt td.ttoff>b{display:block;color:var(--ink);font-size:.82rem}
@@ -1224,7 +1224,7 @@ body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt ta
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "6e2d00a405";
+(() => { const MINE = "e06ddbc16b";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -2275,6 +2275,9 @@ function renderTT(){
   const dates = weekDates(weekOff), today = ymd(new Date()), edit = canWrite();
   const offs = dates.map(d => { const k = ymd(d), o = dayOff(k); return o && !o.exams.length && tt.overrides[k] && Object.keys(tt.overrides[k]).some(x => !x.startsWith("k")) ? null : o; }); // 그날 따로 고친 칸이 있으면 수업 시간표대로 (시험 시간표를 넣은 날은 시험)
   const cols = dates.map(d => colOf(ymd(d)));
+  // 그날 수업을 모두 뺐으면 하루를 한 칸으로 합쳐 일정 이름을 보여 줌 (눌러서 되살리기)
+  dates.forEach((d, j) => { if(offs[j]) return; const k = ymd(d), ps = cellsFor(k).map((r, p) => r[cols[j]] ? p : -1).filter(p => p >= 0), q = ps.map(p => kindOf("my", k, p));
+    if(ps.length && q.every(x => x?.t === "삭제")) offs[j] = { why:q.find(x => x.why)?.why || "수업 없음", exams:[], cut:ps[0] }; });
   const head = el("tr",{}, el("th",{}, "교시"), ...dates.map((d, j) =>
     el("th",{className:(ymd(d) === today ? "on" : "") + (offs[j] ? " offday" : ""),title:offs[j]?.why || (cols[j] !== j ? DAYS[cols[j]] + "요일 시간표" : "")}, DAYS[j], !offs[j] && cols[j] !== j ? el("span",{className:"ttswap"}, "→" + DAYS[cols[j]]) : null, el("small",{}, (d.getMonth() + 1) + "/" + d.getDate()))));
   const B = bells(), M = weekOff === 0 ? ttMark() : null, wkTerm = autoTerm(dates[0]), wkCells = cellsFor(ymd(dates[0])), past = wkCells !== tt.cells;
@@ -2292,8 +2295,11 @@ function renderTT(){
         l.some(x => exOdd(x, i)) ? el("span",{className:"exodd","aria-label":"다른 날과 시험 시간이 달라요"}, "!") : null);
       exClick(td, key); if(l.length) td.title = l.map(x => (x.s ? x.s + "~" + x.e + " " : "") + x.t).join("\n"); return td; }
     if(i) return null;
-    return exClick(el("td",{className:"ttoff" + (key === today ? " on" : ""),rowSpan:nR},
-      el("b",{}, o.why), o.exams.length ? el("ol",{className:"ttexam"}, ...o.exams.map(x => el("li",{}, exTxt(x)))) : null), key); };
+    const td = el("td",{className:"ttoff" + (o.cut !== undefined ? " cutday" : "") + (key === today ? " on" : ""),rowSpan:nR},
+      el("b",{}, o.why), o.exams.length ? el("ol",{className:"ttexam"}, ...o.exams.map(x => el("li",{}, exTxt(x)))) : null);
+    if(o.cut === undefined) return exClick(td, key);
+    if(canWrite()){ td.tabIndex = 0; td.title = o.why + " · 눌러서 수업 되살리기"; td.onclick = () => openSlot(key, o.cut, cellsFor(key)[o.cut][colOf(key)]); td.onkeydown = e => { if(e.key === "Enter") td.onclick(); }; }
+    return td; };
   const rows = exAll ? Array.from({length:nR}, (_, i) => el("tr",{}, el("th",{className:"per"}, (i + 1) + "교시", exTime(i) ? el("small",{}, exTime(i)) : null), ...dates.map(d => offCell(ymd(d), offs[dates.indexOf(d)], i))))
     : wkCells.map((r, i) => el("tr",{}, el("th",{className:"per"}, (i + 1) + "교시", el("small",{}, B[i].s, el("span",{className:"te"}, "~" + B[i].e))), ...dates.map((d, j) => {
     const key = ymd(d), ov = tt.overrides[key]?.[i], has = ov !== undefined;
