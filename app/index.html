@@ -1140,6 +1140,11 @@ nav .tabback:hover{background:rgba(255,255,255,.12);color:#fff}
 /* 시간표 날짜 머리: 요일·날짜·표시(금 시간표·시험)까지 들어가는 높이로 늘 같게, 표시가 없으면 가운데 */
 body .tt thead th{vertical-align:middle}.tt thead th small{white-space:nowrap;line-height:1.2}.tt thead th.offday small{color:var(--danger)}.tt .ttswap{color:var(--danger);font-size:.8em;margin-left:1px}
 .tt td.ttex{position:relative}.tt td.ttex .exodd{position:absolute;top:0;right:3px;color:var(--danger);font-weight:800;font-size:.75rem}
+/* 시험 주: 교시 줄을 높게 (과목이 여러 개라도 보이게) */
+body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt table.exweek tbody th,body.onhome .tt table.exweek tbody td,body.onhome .home4 .col:nth-child(2)>.tt table.exweek tbody th,body.onhome .home4 .col:nth-child(2)>.tt table.exweek tbody td{height:64px!important}
+.tt table.exweek td.ttex .exl{-webkit-line-clamp:2}
+.abbrbox{display:grid;gap:6px}.abbrbox>b{font-size:.85rem}.abbrgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(15em,1fr));gap:4px 12px}
+.abbrrow{display:grid;grid-template-columns:minmax(0,1fr) 6.5em auto;gap:6px;align-items:center;font-size:.85rem}.abbrrow .field{padding:4px 8px;margin:0}.abbrrow.guess .field{border-color:var(--sun);background:color-mix(in srgb,var(--sun) 10%,var(--paper))}.abbrrow small{color:var(--sun);font-weight:700}
 </style>
 </head>
 <body>
@@ -1207,7 +1212,7 @@ body .tt thead th{vertical-align:middle}.tt thead th small{white-space:nowrap;li
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="backend.js?v=4ad1bd17"></script>
+<script src="backend.js?v=68ae7cb0"></script>
 <style>
 #fbGate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--desk)}
 #fbGate .fbbox{background:var(--paper);border-radius:22px;padding:36px 32px;text-align:center;box-shadow:0 18px 40px -24px rgba(20,40,25,.35);max-width:340px}
@@ -1219,7 +1224,7 @@ body .tt thead th{vertical-align:middle}.tt thead th small{white-space:nowrap;li
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "45e735d0c4";
+(() => { const MINE = "e9893a62ed";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -2283,7 +2288,7 @@ function renderTT(){
   // 시험·휴업일: 교시가 적힌 시험은 그 교시 줄에, 아니면 그날 칸을 하나로 합쳐 이유(와 시험 목록)를 보여 줌
   const offCell = (key, o, i) => {
     if(o.exams.some(x => x.p)){ // 칸마다 한 줄씩 (길면 …), 시간·전체 과목은 마우스를 올리면
-      const l = o.exams.filter(x => x.p === i + 1), td = el("td",{className:"ttoff" + (l.length ? " ttex" : "") + (key === today ? " on" : "")}, ...l.map(x => el("span",{className:"exl"}, x.t.replace(/^([1-3])\s*학년\s*/, "$1 "))),
+      const l = o.exams.filter(x => x.p === i + 1), td = el("td",{className:"ttoff" + (l.length ? " ttex" : "") + (key === today ? " on" : "")}, ...l.map(x => el("span",{className:"exl"}, exShort(x.t))),
         l.some(x => exOdd(x, i)) ? el("span",{className:"exodd","aria-label":"다른 날과 시험 시간이 달라요"}, "!") : null);
       exClick(td, key); if(l.length) td.title = l.map(x => (x.s ? x.s + "~" + x.e + " " : "") + x.t).join("\n"); return td; }
     if(i) return null;
@@ -2340,7 +2345,7 @@ function renderTT(){
   }
   return el("section",{className:"tt"},
     el("div",{className:"tt-head"}, el("h2",{}, "시간표", curTerm() ? el("small",{className:"ttterm" + (past ? " past" : "")}, " " + wkTerm.slice(-1) + "학기" + (past ? " (지난 학기)" : "")) : ""), tools),
-    el("div",{className:"tt-wrap"}, el("table",{}, el("thead",{}, head), el("tbody",{}, ...rows))));
+    el("div",{className:"tt-wrap"}, el("table",{className:exAll ? "exweek" : ""}, el("thead",{}, head), el("tbody",{}, ...rows))));
 }
 
 const canWrite = () => ready;
@@ -3275,6 +3280,21 @@ async function examsFileText(f){
   throw new Error("엑셀·CSV·PDF·TXT 파일만 읽을 수 있어요. 한글 파일은 PDF나 엑셀로 저장해서 올려 주세요.");
 }
 const EXAM_SAMPLE = "12/15 (화)\n1교시 09:00~09:50 1학년 국어\n2교시 10:10~11:00 2학년 생명과학\n3교시 11:20~12:10 감독 2-3\n\n12/16 (수)\n1교시 09:00~09:50 2학년 화학";
+// 시험 과목 줄임말: 기본 목록 → 선생님이 고친 것(config.examAbbr) 먼저. 목록에 없고 'A와 B' 꼴이면 앞 글자로 짐작
+const ABBR = { 생명과학:"생명", 지구과학:"지학", 물리학:"물리", 화학:"화학", 공통수학1:"수학1", 공통수학2:"수학2", 공통국어1:"국어1", 공통국어2:"국어2", 공통영어1:"영어1", 공통영어2:"영어2",
+  통합사회1:"통사1", 통합사회2:"통사2", 통합과학1:"통과1", 통합과학2:"통과2", 과학탐구실험1:"과탐실1", 과학탐구실험2:"과탐실2", 한국사1:"한국사1", 한국사2:"한국사2",
+  "미적분Ⅰ":"미적Ⅰ", "미적분Ⅱ":"미적Ⅱ", 확률과통계:"확통", 영어발표와토론:"영발토", 문학과영상:"문영", 세계시민과지리:"세지", 지구시스템과학:"지시", 행성우주과학:"행우", 윤리와사상:"윤사", 생활과윤리:"생윤",
+  세포와물질대사:"세포", 생물의유전:"유전", 역학과에너지:"역학", 전자기와양자:"전자기", 물질과에너지:"물에", 화학반응의세계:"화반", 기후변화와환경생태:"기후", 과학의역사와문화:"과사", 융합과학탐구:"융탐",
+  법과사회:"법사", 사회와문화:"사문", 독서와작문:"독작", 화법과언어:"화언", 언어와매체:"언매", 화법과작문:"화작", 동아시아역사기행:"동아시아", 로봇과공학세계:"로봇", 데이터과학:"데이터",
+  심화일본어:"일본어", 심화중국어:"중국어", 인공지능수학:"인공지능", 한국지리탐구:"한지탐", 세계사:"세계사", 동아시아사:"동아사" };
+const abbrKey = n => n.replace(/[\s*]/g, "");
+function abbrDef(n){ const k = abbrKey(n); if(ABBR[k]) return ABBR[k];
+  const p = n.replace(/^심화\s*/, "").match(/^(\S+?)[와과]\s+(\S+)$/); return p ? p[1][0] + p[2][0] : n.trim(); }
+const abbrOf = n => (config.examAbbr || {})[abbrKey(n)] || abbrDef(n);
+const abbrGuess = n => { const k = abbrKey(n); return !(config.examAbbr || {})[k] && !ABBR[k] && abbrOf(n) !== n.trim(); }; // 짐작한 것 (확인 필요)
+const exSubjects = t => { const m = String(t).match(/^([1-3])\s*학년\s*(.*)$/); return { g:m ? m[1] : "", subs:(m ? m[2] : String(t)).split(/\s*,\s*/).filter(Boolean) }; };
+const exShort = t => { const { g, subs } = exSubjects(t); return (g ? g + " " : "") + subs.map(abbrOf).join("·"); };
+setTimeout(() => { console.assert(exShort("2학년 영어발표와 토론, 문학과 영상") === "2 영발토·문영" && abbrOf("윤리와 사상") === "윤사" && abbrOf("가나와 다라") === "가다" && abbrGuess("가나와 다라") && abbrOf("감독 2-3") === "감독 2-3", "abbr"); });
 function openExams(k){
   const ex = config.exams || {};
   const ta = el("textarea",{className:"field",rows:14,"aria-label":"시험 시간표",placeholder:"날짜 줄 아래에 교시·시간·내용을 한 줄씩 적어요. 엑셀·한글 표를 복사해 붙여 넣어도 돼요.\n예)\n12/15 (화)\n1교시 09:00~09:50 2학년 생명과학\n2교시 10:10~11:00 감독 2-3\n\n12/16 (수)\n1교시 09:00~09:50 1학년 통합과학"});
@@ -3283,11 +3303,19 @@ function openExams(k){
   const near = soon.filter(d => d <= ymd(addDays(parseYmd(soon[0] || today), 14))); // 가장 가까운 시험 기간(2주 안)만
   ta.value = examsText(ex) || near.map(d => Number(d.slice(5, 7)) + "/" + Number(d.slice(8)) + " (" + WD[parseYmd(d).getDay()] + ")\n").join("\n");
   const info = el("p",{className:"hint",style:"white-space:pre-line"});
-  const check = () => { try{ const r = parseExams(ta.value), n = Object.keys(r).length; const odd = [...new Set(examOdd(r))]; info.textContent = (n ? n + "일, " + Object.values(r).flat().length + "개 시간을 읽었어요. 이 날들은 수업 시간표 대신 시험 시간표가 나와요." : "아직 읽은 시험 시간이 없어요.") + (odd.length ? "\n⚠ 다른 날과 끝나는 시간이 달라요. 맞는지 확인해 주세요: " + odd.join(" · ") : ""); info.classList.remove("err"); }catch(e){ info.textContent = e.message; info.classList.add("err"); } };
+  // 과목 줄임말 목록: 시간표 칸에 보일 이름. 짐작한 건 표시해서 확인하게
+  const abbrBox = el("div",{className:"abbrbox"}), abbrIn = new Map();
+  const drawAbbr = r => { const names = [...new Set(Object.values(r).flat().flatMap(x => exSubjects(x.t).subs))].sort((a, b) => a.localeCompare(b, "ko"));
+    abbrBox.replaceChildren(...(names.length ? [el("b",{}, "과목 줄임말 (시간표 칸에 이렇게 보여요)"), el("div",{className:"abbrgrid"}, ...names.map(n => { const k = abbrKey(n);
+      const inp = abbrIn.get(k)?.inp || el("input",{className:"field",maxLength:12,value:abbrOf(n),"aria-label":n + " 줄임말"}); abbrIn.set(k, { inp, n });
+      return el("label",{className:"abbrrow" + (abbrGuess(n) && inp.value === abbrOf(n) ? " guess" : "")}, el("span",{}, n), inp, abbrGuess(n) && inp.value === abbrOf(n) ? el("small",{}, "짐작") : null); }))] : [])); };
+  const check = () => { try{ const r = parseExams(ta.value), n = Object.keys(r).length; drawAbbr(r); const odd = [...new Set(examOdd(r))]; info.textContent = (n ? n + "일, " + Object.values(r).flat().length + "개 시간을 읽었어요. 이 날들은 수업 시간표 대신 시험 시간표가 나와요." : "아직 읽은 시험 시간이 없어요.") + (odd.length ? "\n⚠ 다른 날과 끝나는 시간이 달라요. 맞는지 확인해 주세요: " + odd.join(" · ") : ""); info.classList.remove("err"); }catch(e){ info.textContent = e.message; info.classList.add("err"); } };
   ta.oninput = check; check();
   const save = el("button",{className:"btn",type:"button"}, "저장");
   save.onclick = async () => { let r; try{ r = parseExams(ta.value); }catch(e){ return say(e.message); }
-    save.disabled = true; try{ await store.saveConfigPatch({ exams:r }); $("dayDlg").close(); say("✓ 시험 시간표를 저장했어요."); renderHome(); }catch(e){ save.disabled = false; say(e?.message || "저장하지 못했어요."); } };
+    // 줄임말은 기본·짐작과 다르게 고친 것만 남김
+    const mine = { ...(config.examAbbr || {}) }; abbrIn.forEach(({ inp, n }, k) => { const v = inp.value.trim(); delete mine[k]; if(v && v !== abbrDef(n)) mine[k] = v; });
+    save.disabled = true; try{ await store.saveConfigPatch({ exams:r, examAbbr:mine }); $("dayDlg").close(); say("✓ 시험 시간표를 저장했어요."); renderHome(); }catch(e){ save.disabled = false; say(e?.message || "저장하지 못했어요."); } };
   const file = el("input",{type:"file",accept:".xlsx,.xls,.csv,.pdf,.txt",hidden:true});
   file.onchange = async () => { const f = file.files[0]; if(!f) return; file.value = "";
     try{ const t = (await examsFileText(f)).trim(); if(!t) return say("파일에서 글을 찾지 못했어요.");
@@ -3296,7 +3324,7 @@ function openExams(k){
   modal("시험 시간표", el("p",{className:"hint"}, "학사일정의 시험·휴업일·방학에는 수업 시간표가 비어요. 시험 날은 여기 적은 시험 시간표가 그 자리에 나와요."),
     el("div",{className:"exsample"}, el("b",{}, "이렇게 적어요 (날짜 줄 아래에 교시 · 시간 · 내용)"), el("pre",{}, EXAM_SAMPLE)),
     el("div",{className:"actions"}, navBtn("📄 파일로 채우기", () => file.click(), "시험 시간표 파일(엑셀·CSV·PDF)로 채우기"), el("span",{className:"hint"}, "엑셀·CSV 표가 가장 잘 읽혀요"), file),
-    ta, info, el("div",{className:"actions"}, el("span",{className:"spacer"}), save));
+    ta, info, abbrBox, el("div",{className:"actions"}, el("span",{className:"spacer"}), save));
 }
 // 지금 수업 중이면 그 교시, 아니면 오늘 남은 다음 수업. 없으면 null
 function nowSlot(d = new Date()){

@@ -411,6 +411,7 @@
         cool: cfg.cool && typeof cfg.cool === "object" ? { auto: cfg.cool.auto !== false, noDue: cfg.cool.noDue !== false, tcat: S(cfg.cool.tcat, 40) } : undefined, bells: cleanBells(cfg.bells), offWork: T.test(String(cfg.offWork)) ? cfg.offWork : undefined, onWork: T.test(String(cfg.onWork)) ? cfg.onWork : undefined,
         planRange: cfg.planRange && DATE_RE.test(String(cfg.planRange.s)) && DATE_RE.test(String(cfg.planRange.e)) ? { s: cfg.planRange.s, e: cfg.planRange.e } : undefined,
         planDays: cleanPlanDays(cfg.planDays),
+        examAbbr: cfg.examAbbr && typeof cfg.examAbbr === "object" ? Object.fromEntries(Object.entries(cfg.examAbbr).slice(0, 300).map(([k, v]) => [S(k, 40).trim(), S(v, 12).trim()]).filter(([k, v]) => k && v)) : undefined,
         // 시험 시간표: { "2026-12-15": [{ p:1, s:"09:00", e:"09:50", t:"2학년 생명과학" }] }
         exams: cfg.exams && typeof cfg.exams === "object" ? Object.fromEntries(Object.entries(cfg.exams).filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && Array.isArray(v)).slice(-60)
           .map(([k, v]) => [k, v.slice(0, 15).map(x => ({ p:Number(x?.p) > 0 && Number(x.p) < 20 ? Number(x.p) : 0, s:/^\d{2}:\d{2}$/.test(x?.s) ? x.s : "", e:/^\d{2}:\d{2}$/.test(x?.e) ? x.e : "", t:S(x?.t, 200).trim() }))]).filter(([, v]) => v.length)) : undefined,
