@@ -422,9 +422,9 @@ nav{margin-bottom:14px}
 .wrow .t{flex:1;min-width:0;overflow-wrap:anywhere}
 .wrow .t.red{color:var(--sun)}
 .wrow .tag{font-size:.7rem;color:var(--muted)}
-#dayDlg .daybox{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:20px}
+#dayDlg .daybox{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:var(--dbp);--dbp:20px}
 #dayDlg h2{font:700 1.4rem var(--display);margin:0}
-#dayDlg .daybox>.dlgfoot{position:sticky;bottom:0;z-index:5;background:var(--paper);margin:0 -20px -20px;padding:10px 20px 14px;border-top:1px solid var(--line);justify-content:flex-end;align-items:center}
+#dayDlg .daybox>.dlgfoot{position:sticky;bottom:0;z-index:5;background:var(--paper);margin:0 calc(-1 * var(--dbp)) calc(-1 * var(--dbp));padding:10px var(--dbp) 14px;border-top:1px solid var(--line);justify-content:flex-end;align-items:center}
 .devs{margin:0;padding-left:0;list-style:none;display:grid;gap:6px;font-size:1.15rem;font-weight:600}
 .devs li{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper2)}
 .devs .red{color:var(--sun)}
@@ -653,7 +653,7 @@ tr.attfocus td{background:color-mix(in srgb,var(--ochre) 18%,var(--paper))}
 /* 학기 초 세팅 */
 .setup-row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 0;border-top:1px dashed var(--line)}
 .setup-label{display:flex;flex-direction:column;gap:2px;min-width:0}
-.setup-row .tt-tools{flex-wrap:wrap}
+.setup-row .tt-tools{flex-wrap:wrap;margin-left:auto;justify-content:flex-end}
 /* 선생님 시간표 */
 #dayDlg:has(.tgrid){width:min(980px,calc(100vw - 32px))}
 .tgrid{min-width:0}
@@ -796,7 +796,7 @@ tr.logrow:hover td{background:var(--paper2)}
   .notes .panel-head .tt-tools{flex-wrap:wrap;flex:initial}
   .tt-head .tt-tools,.panel-head .tt-tools{gap:4px}
   .btn.small{min-height:32px}
-  #dayDlg .daybox{padding:14px}
+  #dayDlg .daybox{--dbp:14px}
   dialog{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}
   .kids{grid-template-columns:repeat(5,minmax(0,1fr))}
   .attbar .field{flex:1 1 8em}
@@ -1225,7 +1225,7 @@ body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt ta
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "49163f9277";
+(() => { const MINE = "b992b5d6cf";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -2286,8 +2286,8 @@ function renderTT(){
   // 시험 주: 그 주 평일이 모두 시험·쉬는 날이면 시험 교시 수만큼만 줄을 두고, 교시 시간은 시험 시간으로 (날마다 다르면 칸마다)
   const exAll = offs.every(Boolean) && offs.some(o => o.exams.some(x => x.p));
   const nR = exAll ? Math.max(4, ...offs.flatMap(o => o.exams.map(x => x.p || 0))) : wkCells.length; // 시험 주는 4교시까지 (시험이 더 있으면 그만큼)
-  const exTime = i => { const n = examNorm(offs.flatMap(o => o.exams), i + 1); return n ? n.s + "~" + n.e : ""; };
-  const exOdd = (x, i) => { const n = examNorm(offs.flatMap(o => o.exams), i + 1); return n && x.s && x.e !== n.e; };
+  const exTime = i => { const n = examNorm(offs.filter(Boolean).flatMap(o => o.exams), i + 1); return n ? n.s + "~" + n.e : ""; };
+  const exOdd = (x, i) => { const n = examNorm(offs.filter(Boolean).flatMap(o => o.exams), i + 1); return n && x.s && x.e !== n.e; };
   const exClick = (td, key) => { if(canWrite()){ td.tabIndex = 0; td.title = "시험 시간표 넣기·고치기"; td.onclick = () => openExams(key); td.onkeydown = e => { if(e.key === "Enter") td.onclick(); }; } return td; };
   // 시험·휴업일: 교시가 적힌 시험은 그 교시 줄에, 아니면 그날 칸을 하나로 합쳐 이유(와 시험 목록)를 보여 줌
   const offCell = (key, o, i) => {
@@ -2982,6 +2982,9 @@ function modal(title, ...kids){
     dlgHist.push(cur);
     kids = [el("div",{className:"backrow"}, navBtn("← 이전", () => { if(!leaveOk(dlg)) return; const p = dlgHist.pop(); if(p){ dlg.dataset.dirty = ""; dlg.replaceChildren(p); } }, "이전 창으로")), ...kids];
   }
+  // 버튼 줄 뒤에 붙은 오류 글은 버튼 줄 앞으로 (버튼 줄이 창 맨 아래에 오게)
+  kids = kids.filter(k => k != null && k !== "");
+  for(let n = kids.length - 1; n > 0 && kids[n] instanceof HTMLElement && kids[n].classList.contains("err"); n--) if(kids[n - 1] instanceof HTMLElement && kids[n - 1].classList.contains("actions")){ [kids[n - 1], kids[n]] = [kids[n], kids[n - 1]]; break; }
   // 마지막 줄이 버튼 줄이면 '닫기'를 그 줄에 합쳐서 (저장 왼쪽에) 한 줄로
   const last = kids[kids.length - 1];
   let foot;
@@ -3683,8 +3686,8 @@ function openStudentMsg(sent, pre){
     el("p",{className:"hint"}, "고른 학생 번호로 들어온 학생·학부모의 알림 앱에만 보여요."),
     el("div",{className:"attbar"}, navBtn("모두", () => pickNos(students.map(s => s.no)), "모두 고르기"), navBtn("모두 풀기", () => pickNos([]), "모두 풀기"), open.length ? sel : ""),
     el("div",{className:"pmsgpick"}, ...boxes.map(b => el("label",{className:"inline"}, b.cb, " " + b.s.no + " " + b.s.name))),
-    ta, el("div",{className:"actions"}, el("label",{className:"inline",title:"끄면 잠금 화면에 '담임 선생님 새 알림이 있어요'만 보이고, 내용은 앱을 열어야 보여요"}, show, " 알림에 내용 보이기"), el("span",{className:"spacer"}), send),
-    el("h3",{className:"nt-title"}, "보낸 알림"), list);
+    ta, el("h3",{className:"nt-title"}, "보낸 알림"), list,
+    el("div",{className:"actions"}, el("label",{className:"inline",title:"끄면 잠금 화면에 '담임 선생님 새 알림이 있어요'만 보이고, 내용은 앱을 열어야 보여요"}, show, " 알림에 내용 보이기"), el("span",{className:"spacer"}), send));
 }
 function renderNoticeBox(){
   const state = el("span",{className:"hint"}, "확인 중…");
@@ -5761,8 +5764,9 @@ async function openRosterView(){
   draw();
   modal((config.homeroomClass ? config.homeroomClass + " " : "") + "학생 명단",
     el("p",{className:"hint"}, "학생·학부모 연락처는 교무수첩 학생 명단 한 곳에 있어요. 출결 연락, 학생별 설정, 학급 입력 시트가 모두 이 명단을 써요. 여기서 고치면 학급 입력 시트에도 적혀요."),
-    el("div",{className:"tt-tools rostertools"}, find, editBtn, cancelBtn, saveBtn), err,
-    el("div",{className:"tt-wrap"}, el("table",{className:"plan rostertbl"}, cols, el("thead",{}, head), body)));
+    el("div",{className:"tt-tools rostertools"}, find, editBtn), err,
+    el("div",{className:"tt-wrap"}, el("table",{className:"plan rostertbl"}, cols, el("thead",{}, head), body)),
+    el("div",{className:"actions"}, el("span",{className:"spacer"}), cancelBtn, saveBtn));
   setTimeout(() => autoFocus(find), 0);
 }
 
