@@ -225,6 +225,13 @@ nav{margin-bottom:14px}
 .tt td.nowcell{outline:3px solid var(--sun);outline-offset:-3px;font-weight:700;background:color-mix(in srgb,var(--sun) 12%,var(--paper))}
 .tt td.swap{background:color-mix(in srgb,var(--ochre) 22%,var(--paper));font-weight:600}
 .tt td.cover,.tgrid td.cover{background:color-mix(in srgb,var(--sky,#38bdf8) 18%,var(--paper));font-weight:600}.tgrid td.swap{background:color-mix(in srgb,var(--ochre) 22%,var(--paper));font-weight:600}
+.tt td.ttoff{vertical-align:middle;background:repeating-linear-gradient(135deg,var(--paper),var(--paper) 8px,color-mix(in srgb,var(--line) 45%,var(--paper)) 8px,color-mix(in srgb,var(--line) 45%,var(--paper)) 16px);color:var(--muted)}
+.tt td.ttoff>b{display:block;color:var(--ink);font-size:.82rem}
+.tt td.ttoff.ttex{background:color-mix(in srgb,var(--sun) 14%,var(--paper));color:var(--ink);font-weight:600}.tt td.ttex small{display:block;font-weight:400;color:var(--muted);font-size:.68rem}
+.tt th .ttoffwhy{display:block;color:var(--danger);font-size:.66rem;white-space:nowrap}
+.tt td.ttoff:has(.ttexam){background:color-mix(in srgb,var(--sun) 10%,var(--paper));vertical-align:top}
+.ttexam{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px;text-align:left;color:var(--ink);font-size:.8rem;line-height:1.3}
+.ttexam small{display:block;color:var(--muted);font-size:.7rem}
 .ttkind{display:block;font-size:.62rem;font-weight:700;color:var(--muted);line-height:1.1}.tgrid td{position:relative}
 .ttback{position:absolute;top:0;right:1px;border:0;background:none;color:var(--muted);font-size:.7rem;line-height:1;padding:2px;cursor:pointer}
 .ttback:hover{color:var(--ink)}
@@ -1034,6 +1041,8 @@ button.dcard{cursor:pointer}
 .kbtn.alert{padding:8px 16px;min-width:9em}
 .stuchips{gap:6px}
 .kbtn.kid span{font-size:.9rem}.kbtn.kid small{font-size:.68rem}.kbtn.kid{padding:6px 2px}
+/* 긴 이름(남궁하윤)은 단추 밖으로 넘치지 않고 단추 안에서 두 줄로 */
+.kbtn.kid>span{min-width:0;max-width:100%;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;line-height:1.15;font-size:min(.9rem,3.6vw)}
 body.onhome .tt th,body.onhome .tt td{height:46px!important;padding:4px 3px!important}
 /* 학급 출결 2차 */
 .kidgrid{grid-template-columns:repeat(10,minmax(0,1fr))}
@@ -1190,7 +1199,7 @@ nav .tabback:hover{background:rgba(255,255,255,.12);color:#fff}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="backend.js?v=4c19d6aa"></script>
+<script src="backend.js?v=4ad1bd17"></script>
 <style>
 #fbGate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--desk)}
 #fbGate .fbbox{background:var(--paper);border-radius:22px;padding:36px 32px;text-align:center;box-shadow:0 18px 40px -24px rgba(20,40,25,.35);max-width:340px}
@@ -2242,11 +2251,21 @@ function openChange(src, k, i, back){
 }
 function renderTT(){
   const dates = weekDates(weekOff), today = ymd(new Date()), edit = canWrite();
+  const offs = dates.map(d => { const k = ymd(d), o = dayOff(k); return o && tt.overrides[k] && Object.keys(tt.overrides[k]).some(x => !x.startsWith("k")) ? null : o; }); // 그날 따로 고친 칸이 있으면 수업 시간표대로
   const head = el("tr",{}, el("th",{}, "교시"), ...dates.map((d, j) =>
-    el("th",{className: ymd(d) === today ? "on" : ""}, DAYS[j], el("small",{}, (d.getMonth() + 1) + "/" + d.getDate()))));
+    el("th",{className: ymd(d) === today ? "on" : ""}, DAYS[j], el("small",{}, (d.getMonth() + 1) + "/" + d.getDate()), offs[j]?.exams.some(x => x.p) ? el("small",{className:"ttoffwhy"}, offs[j].why) : null)));
   const B = bells(), M = weekOff === 0 ? ttMark() : null, wkTerm = autoTerm(dates[0]), wkCells = cellsFor(ymd(dates[0])), past = wkCells !== tt.cells;
+  const exTxt = x => [x.s ? el("small",{}, x.s + "~" + x.e) : null, x.t];
+  const exClick = (td, key) => { if(canWrite()){ td.tabIndex = 0; td.title = "시험 시간표 넣기·고치기"; td.onclick = () => openExams(key); td.onkeydown = e => { if(e.key === "Enter") td.onclick(); }; } return td; };
+  // 시험·휴업일: 교시가 적힌 시험은 그 교시 줄에, 아니면 그날 칸을 하나로 합쳐 이유(와 시험 목록)를 보여 줌
+  const offCell = (key, o, i) => {
+    if(o.exams.some(x => x.p)){ const l = o.exams.filter(x => x.p === i + 1); return exClick(el("td",{className:"ttoff" + (l.length ? " ttex" : "") + (key === today ? " on" : "")}, ...l.map(x => el("span",{className:"tc"}, exTxt(x)))), key); }
+    if(i) return null;
+    return exClick(el("td",{className:"ttoff" + (key === today ? " on" : ""),rowSpan:wkCells.length},
+      el("b",{}, o.why), o.exams.length ? el("ol",{className:"ttexam"}, ...o.exams.map(x => el("li",{}, exTxt(x)))) : null), key); };
   const rows = wkCells.map((r, i) => el("tr",{}, el("th",{className:"per"}, (i + 1) + "교시", el("small",{}, B[i].s, el("span",{className:"te"}, "~" + B[i].e))), ...dates.map((d, j) => {
     const key = ymd(d), ov = tt.overrides[key]?.[i], has = ov !== undefined;
+    if(offs[j]) return offCell(key, offs[j], i);
     const td = el("td",{className: (key === today ? "on " : "") + (has ? "swap " : "") + markCls(M, i, j),...(M && M.now && M.i === i && M.j === j ? {"aria-current":"time"} : {})});
     if(ttCell === key + ":" + i){
       const inp = el("input",{className:"ttin",id:"tt-edit",value: has ? ov : r[j],maxLength:30,"aria-label":(d.getMonth()+1) + "월 " + d.getDate() + "일 " + (i+1) + "교시"});
@@ -2278,6 +2297,7 @@ function renderTT(){
   btn("›", () => { weekOff++; renderHome(); }, {"aria-label":"다음 주"});
   btn("진도표", () => openPlan(), {title:"반별 교과 진도표"});
   btn("선생님", () => { ttSelDays = null; ttSelTeachers = new Set(); ttTeacherQ = ""; ttHrOnly = false; openTeacherTT(); }, {title:"전체 교사 시간표 · 공강 찾기"});
+  if(edit) btn("시험", () => openExams(), {title:"시험 시간표 넣기 (시험 날은 수업 시간표 대신 나와요)"});
   if(edit){
     const file = el("input",{type:"file",accept:".xlsx,.xls,.csv",hidden:true,id:"ttFile"});
     file.onchange = async () => {
@@ -3103,7 +3123,48 @@ const bells = () => DEFAULT_BELLS.map((d, i) => { const b = (config.bells || [])
 const hm = d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 const minsOf = t => +t.slice(0, 2) * 60 + +t.slice(3);
 // 오늘 이 교시 칸 (교체한 날은 교체한 수업)
-const slotOn = (k, i, j) => { const ov = tt.overrides[k]?.[i]; return ov !== undefined ? ov : (cellsFor(k)[i]?.[j] || ""); };
+// 시험·휴업일은 수업 시간표 대신: 학사일정의 시험·휴일·휴업(방학 포함), 또는 시험 시간표를 넣은 날. 진도표에서 '수업함'으로 바꾼 날은 수업
+const examsOn = k => (config.exams || {})[k] || [];
+function dayOff(k){
+  const wd = parseYmd(k).getDay(); if(wd < 1 || wd > 5) return null;
+  const ex = examsOn(k), evs = eventsOn(k).filter(e => !e.cat).flatMap(e => e.title.split(/\s*·\s*/));
+  const ev = evs.find(t => EXAM_RE.test(t)) || evs.find(t => HOLIDAY_RE.test(t.replace(/\([^)]*\)/g, "")) && !/방학식/.test(t));
+  if(!ex.length && (!ev || (config.planDays || {})[k] === "on")) return null;
+  return { why: ev || "시험", exams: ex };
+}
+const slotOn = (k, i, j) => { const ov = tt.overrides[k]?.[i]; return ov !== undefined ? ov : dayOff(k) ? "" : (cellsFor(k)[i]?.[j] || ""); };
+// 시험 시간표 붙여 넣기: 날짜 줄(12/15, 2026-12-15) 아래에 "1교시 09:00~09:50 2학년 생명과학" 처럼. 한 줄에 날짜까지 같이 써도 됨
+function parseExams(text){
+  const out = {}; let day = "";
+  for(const raw of String(text || "").split(/\r?\n/)){
+    let l = raw.replace(/\t+/g, " ").trim(); if(!l) continue;
+    let m = l.match(/(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?/) || l.match(/(?:^|\s)()(\d{1,2})\s*[/.월]\s*(\d{1,2})\s*일?(?=\s|\(|$)/);
+    if(m){ const d = m[1] ? ymd(new Date(+m[1], m[2] - 1, +m[3])) : mdToYmd(+m[2], +m[3]); if(!d) throw new Error("날짜를 읽지 못했어요: " + raw.trim()); day = d; l = l.replace(m[0], " "); }
+    l = l.replace(/\(\s*[월화수목금토일]\s*\)/, " ");
+    let p = 0, s = "", e = "";
+    if((m = l.match(/(\d{1,2})\s*교시/))){ p = +m[1]; l = l.replace(m[0], " "); }
+    if((m = l.match(/(\d{1,2}):(\d{2})\s*[~∼-]\s*(\d{1,2}):(\d{2})/))){ s = m[1].padStart(2, "0") + ":" + m[2]; e = m[3].padStart(2, "0") + ":" + m[4]; l = l.replace(m[0], " "); }
+    const t = l.replace(/\s+/g, " ").trim();
+    if(!p && !s && !t) continue; // 날짜만 있는 줄
+    if(!day) throw new Error("날짜 줄을 먼저 적어 주세요 (예: 12/15): " + raw.trim());
+    (out[day] ||= []).push({ p, s, e, t });
+  }
+  return out;
+}
+const examsText = ex => Object.keys(ex).sort().map(k => [k + " (" + WD[parseYmd(k).getDay()] + ")", ...ex[k].map(x => [x.p ? x.p + "교시" : "", x.s ? x.s + "~" + x.e : "", x.t].filter(Boolean).join(" "))].join("\n")).join("\n\n");
+setTimeout(() => { const r = parseExams("2026-12-15 (화)\n1교시\t09:00~09:50\t2학년 생명과학\n2교시 10:10 ~ 11:00 감독 2-3\n2026.12.16 1교시 화학"); console.assert(Object.keys(r).join() === "2026-12-15,2026-12-16" && r["2026-12-15"][1].s === "10:10" && r["2026-12-15"][1].t === "감독 2-3" && r["2026-12-16"][0].p === 1 && r["2026-12-16"][0].t === "화학", "parseExams"); });
+function openExams(k){
+  const ex = config.exams || {};
+  const ta = el("textarea",{className:"field",rows:14,"aria-label":"시험 시간표",placeholder:"날짜 줄 아래에 교시·시간·내용을 한 줄씩 적어요. 엑셀·한글 표를 복사해 붙여 넣어도 돼요.\n예)\n12/15 (화)\n1교시 09:00~09:50 2학년 생명과학\n2교시 10:10~11:00 감독 2-3\n\n12/16 (수)\n1교시 09:00~09:50 1학년 통합과학"});
+  ta.value = examsText(ex) || (k ? Number(k.slice(5, 7)) + "/" + Number(k.slice(8)) + "\n" : "");
+  const info = el("p",{className:"hint"});
+  const check = () => { try{ const r = parseExams(ta.value), n = Object.keys(r).length; info.textContent = n ? n + "일, " + Object.values(r).flat().length + "개 시간을 읽었어요. 이 날들은 수업 시간표 대신 시험 시간표가 나와요." : "아직 읽은 시험 시간이 없어요."; info.classList.remove("err"); }catch(e){ info.textContent = e.message; info.classList.add("err"); } };
+  ta.oninput = check; check();
+  const save = el("button",{className:"btn",type:"button"}, "저장");
+  save.onclick = async () => { let r; try{ r = parseExams(ta.value); }catch(e){ return say(e.message); }
+    save.disabled = true; try{ await store.saveConfigPatch({ exams:r }); $("dayDlg").close(); say("✓ 시험 시간표를 저장했어요."); renderHome(); }catch(e){ save.disabled = false; say(e?.message || "저장하지 못했어요."); } };
+  modal("시험 시간표", el("p",{className:"hint"}, "학사일정의 시험·휴업일·방학에는 수업 시간표가 비어요. 시험 날은 여기 적은 시험 시간표가 그 자리에 나와요."), ta, info, el("div",{className:"actions"}, el("span",{className:"spacer"}), save));
+}
 // 지금 수업 중이면 그 교시, 아니면 오늘 남은 다음 수업. 없으면 null
 function nowSlot(d = new Date()){
   const wd = d.getDay(); if(wd < 1 || wd > 5) return null;
