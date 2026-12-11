@@ -2189,7 +2189,7 @@ function setCell(key, i, val, base){
 let classOv = {}, classWeek = 0;
 const wdOf = k => parseYmd(k).getDay() - 1;
 const TTSRC = {
-  my: { ov:() => tt.overrides, periods:() => tt.periods, base:(k, i) => cellsFor(k)[i]?.[wdOf(k)] || "", show:v => splitCell(v).filter(Boolean).join(" · "), save:ov => saveTTNow({ ...tt, overrides:ov }) },
+  my: { ov:() => tt.overrides, periods:() => tt.periods, base:(k, i) => cellsFor(k)[i]?.[colOf(k)] || "", show:v => splitCell(v).filter(Boolean).join(" · "), save:ov => saveTTNow({ ...tt, overrides:ov }) },
   cls: { ov:() => classOv, periods:() => classGrid()?.cells.length || 7, base:(k, i) => classGrid()?.cells[i]?.[wdOf(k)] || "", show:v => String(v || "").split("\n").filter(Boolean).join(" · "), save:ov => store.saveClassOv(ov) },
 };
 const slotVal = (src, k, i) => { const o = TTSRC[src].ov()[k]; return o && o[i] !== undefined ? o[i] : TTSRC[src].base(k, i); };
@@ -2252,8 +2252,9 @@ function openChange(src, k, i, back){
 function renderTT(){
   const dates = weekDates(weekOff), today = ymd(new Date()), edit = canWrite();
   const offs = dates.map(d => { const k = ymd(d), o = dayOff(k); return o && tt.overrides[k] && Object.keys(tt.overrides[k]).some(x => !x.startsWith("k")) ? null : o; }); // 그날 따로 고친 칸이 있으면 수업 시간표대로
+  const cols = dates.map(d => colOf(ymd(d)));
   const head = el("tr",{}, el("th",{}, "교시"), ...dates.map((d, j) =>
-    el("th",{className: ymd(d) === today ? "on" : ""}, DAYS[j], el("small",{}, (d.getMonth() + 1) + "/" + d.getDate()), offs[j]?.exams.some(x => x.p) ? el("small",{className:"ttoffwhy"}, offs[j].why) : null)));
+    el("th",{className: ymd(d) === today ? "on" : ""}, DAYS[j], el("small",{}, (d.getMonth() + 1) + "/" + d.getDate()), offs[j]?.exams.some(x => x.p) ? el("small",{className:"ttoffwhy"}, offs[j].why) : !offs[j] && cols[j] !== j ? el("small",{className:"ttoffwhy"}, DAYS[cols[j]] + " 시간표") : null)));
   const B = bells(), M = weekOff === 0 ? ttMark() : null, wkTerm = autoTerm(dates[0]), wkCells = cellsFor(ymd(dates[0])), past = wkCells !== tt.cells;
   const exTxt = x => [x.s ? el("small",{}, x.s + "~" + x.e) : null, x.t];
   const exClick = (td, key) => { if(canWrite()){ td.tabIndex = 0; td.title = "시험 시간표 넣기·고치기"; td.onclick = () => openExams(key); td.onkeydown = e => { if(e.key === "Enter") td.onclick(); }; } return td; };
@@ -2268,13 +2269,13 @@ function renderTT(){
     if(offs[j]) return offCell(key, offs[j], i);
     const td = el("td",{className: (key === today ? "on " : "") + (has ? "swap " : "") + markCls(M, i, j),...(M && M.now && M.i === i && M.j === j ? {"aria-current":"time"} : {})});
     if(ttCell === key + ":" + i){
-      const inp = el("input",{className:"ttin",id:"tt-edit",value: has ? ov : r[j],maxLength:30,"aria-label":(d.getMonth()+1) + "월 " + d.getDate() + "일 " + (i+1) + "교시"});
-      const done = commit => { if(ttCell === null) return; ttCell = null; commit ? setCell(key, i, inp.value.trim(), r[j]) : renderHome(); };
+      const inp = el("input",{className:"ttin",id:"tt-edit",value: has ? ov : r[cols[j]],maxLength:30,"aria-label":(d.getMonth()+1) + "월 " + d.getDate() + "일 " + (i+1) + "교시"});
+      const done = commit => { if(ttCell === null) return; ttCell = null; commit ? setCell(key, i, inp.value.trim(), r[cols[j]]) : renderHome(); };
       inp.onkeydown = e => { if(e.key === "Enter") done(true); if(e.key === "Escape") done(false); };
       inp.onblur = () => done(true);
       td.append(inp); setTimeout(() => { inp.focus(); inp.select(); }, 0);
     } else {
-      td.append(cellView(has ? ov : r[j]));
+      td.append(cellView(has ? ov : r[cols[j]]));
       const kq = kindOf("my", key, i); if(kq){ td.classList.remove("swap"); td.classList.add(kq.t === "보강" ? "cover" : "swap"); td.title = kindText(kq); td.append(el("span",{className:"ttkind"}, kq.t)); }
       const lg = logOf(key, i); if(lg) td.append(el("span",{className:"logmark",title:lg.text}, "✎"));
       if(has && edit){
@@ -2284,7 +2285,7 @@ function renderTT(){
       }
       if(edit){
         td.tabIndex = 0; if(!kq) td.title = "누르면 이날 수업을 기록하거나 교체·보강할 수 있어요";
-        td.onclick = () => openSlot(key, i, r[j]);
+        td.onclick = () => openSlot(key, i, r[cols[j]]);
         td.onkeydown = e => { if(e.key === "Enter") td.onclick(); };
       }
     }
@@ -3132,7 +3133,10 @@ function dayOff(k){
   if(!ex.length && (!ev || (config.planDays || {})[k] === "on")) return null;
   return { why: ev || "시험", exams: ex };
 }
-const slotOn = (k, i, j) => { const ov = tt.overrides[k]?.[i]; return ov !== undefined ? ov : dayOff(k) ? "" : (cellsFor(k)[i]?.[j] || ""); };
+// 요일 변경: 학사일정이나 내 일정에 '요일변경(금)'·'금요일 시간표' 처럼 적힌 날은 그 요일 시간표로
+function swapCol(k){ for(const e of eventsOn(k)) for(const t of e.title.split(/\s*·\s*/)){ const m = t.match(SWAP_RE); if(m) return DAYS.indexOf(m[1] || m[2]); } return -1; }
+const colOf = k => { const c = swapCol(k); return c >= 0 ? c : parseYmd(k).getDay() - 1; };
+const slotOn = (k, i, j) => { const ov = tt.overrides[k]?.[i]; return ov !== undefined ? ov : dayOff(k) ? "" : (cellsFor(k)[i]?.[colOf(k)] || ""); };
 // 시험 시간표 붙여 넣기: 날짜 줄(12/15, 2026-12-15) 아래에 "1교시 09:00~09:50 2학년 생명과학" 처럼. 한 줄에 날짜까지 같이 써도 됨
 function parseExams(text){
   const out = {}; let day = "";
@@ -4318,7 +4322,7 @@ function openSubjGroups(back){
 const lessonLogs = cls => logs.filter(l => l.cls === cls && Number(l.lesson) > 0);
 const nextLesson = cls => { const d = lessonLogs(cls).filter(l => l.done).map(l => Number(l.lesson)); return d.length ? Math.max(...d) + 1 : 1; };
 // ---------- 학기 수업 차시 계산: 기본 시간표 + 그날 바꾼 수업 + 학사일정(휴일·재량휴업·시험·요일변경) ----------
-const SWAP_RE = /요일\s*변경\s*[(\[]?\s*([월화수목금])/, EXAM_RE = /(중간|기말)\s*고사|지필\s*평가|정기\s*고사/;
+const SWAP_RE = /요일\s*변경\s*[(\[]?\s*([월화수목금])|([월화수목금])요일\s*시간표/, EXAM_RE = /(중간|기말)\s*고사|지필\s*평가|정기\s*고사/;
 const findEv = (re, from, to) => events.filter(e => !e.cat && re.test(e.title) && e.date >= from && e.date <= to).sort((a, b) => a.date.localeCompare(b.date))[0]?.date;
 // 학기 기간: 직접 정한 것 → 학사일정의 개학·방학식으로 짐작 → 기본 날짜
 function planRange(){
@@ -4342,7 +4346,7 @@ function dayPlan(k, grade){
   const d = parseYmd(k), wd = d.getDay(), evs = eventsOn(k).filter(e => !e.cat), mine = (config.planDays || {})[k];
   const names = evs.map(e => e.title).join(" · ");
   if(wd < 1 || wd > 5) return { j:-1, why:"주말" };
-  const sw = evs.map(e => e.title.match(SWAP_RE)).find(Boolean), j = sw ? DAYS.indexOf(sw[1]) : wd - 1;
+  const sc = swapCol(k), sw = sc >= 0 ? [, DAYS[sc]] : null, j = sw ? sc : wd - 1;
   const go = grade && gradeOff(evs, grade);
   let off = evs.find(e => isHoliday(e) && !/방학식/.test(e.title)) ? "휴일·휴업" : evs.find(e => EXAM_RE.test(e.title)) ? "시험" : go ? go.replace(/[①②③]/g, "") : "";
   if(mine === "off") off = off || "직접 뺌"; if(mine === "on") off = "";
