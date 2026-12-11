@@ -1138,7 +1138,8 @@ nav .tabback:hover{background:rgba(255,255,255,.12);color:#fff}
 }
 @media (min-width:1000px) and (max-width:1150px) and (min-height:620px){body.onhome .home4{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}}
 /* 시간표 날짜 머리: 요일·날짜·표시(금 시간표·시험)까지 들어가는 높이로 늘 같게, 표시가 없으면 가운데 */
-body .tt thead th,body.onhome .home4 .col:nth-child(2)>.tt thead th{height:44px!important;vertical-align:middle}
+body .tt thead th{vertical-align:middle}.tt thead th small{white-space:nowrap;line-height:1.2}.tt thead th.offday small{color:var(--danger)}.tt .ttswap{color:var(--danger);font-size:.8em;margin-left:1px}
+.tt td.ttex{position:relative}.tt td.ttex .exodd{position:absolute;top:0;right:3px;color:var(--danger);font-weight:800;font-size:.75rem}
 </style>
 </head>
 <body>
@@ -1218,7 +1219,7 @@ body .tt thead th,body.onhome .home4 .col:nth-child(2)>.tt thead th{height:44px!
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "76fdcb766f";
+(() => { const MINE = "45e735d0c4";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -2270,19 +2271,20 @@ function renderTT(){
   const offs = dates.map(d => { const k = ymd(d), o = dayOff(k); return o && !o.exams.length && tt.overrides[k] && Object.keys(tt.overrides[k]).some(x => !x.startsWith("k")) ? null : o; }); // 그날 따로 고친 칸이 있으면 수업 시간표대로 (시험 시간표를 넣은 날은 시험)
   const cols = dates.map(d => colOf(ymd(d)));
   const head = el("tr",{}, el("th",{}, "교시"), ...dates.map((d, j) =>
-    el("th",{className: ymd(d) === today ? "on" : ""}, DAYS[j], el("small",{}, (d.getMonth() + 1) + "/" + d.getDate()), offs[j]?.exams.some(x => x.p) ? el("small",{className:"ttoffwhy"}, offs[j].why) : !offs[j] && cols[j] !== j ? el("small",{className:"ttoffwhy"}, DAYS[cols[j]] + " 시간표") : null)));
+    el("th",{className:(ymd(d) === today ? "on" : "") + (offs[j] ? " offday" : ""),title:offs[j]?.why || (cols[j] !== j ? DAYS[cols[j]] + "요일 시간표" : "")}, DAYS[j], !offs[j] && cols[j] !== j ? el("span",{className:"ttswap"}, "→" + DAYS[cols[j]]) : null, el("small",{}, (d.getMonth() + 1) + "/" + d.getDate()))));
   const B = bells(), M = weekOff === 0 ? ttMark() : null, wkTerm = autoTerm(dates[0]), wkCells = cellsFor(ymd(dates[0])), past = wkCells !== tt.cells;
   const exTxt = x => [x.s ? el("small",{}, x.s + "~" + x.e) : null, x.t];
   // 시험 주: 그 주 평일이 모두 시험·쉬는 날이면 시험 교시 수만큼만 줄을 두고, 교시 시간은 시험 시간으로 (날마다 다르면 칸마다)
   const exAll = offs.every(Boolean) && offs.some(o => o.exams.some(x => x.p));
   const nR = exAll ? Math.max(4, ...offs.flatMap(o => o.exams.map(x => x.p || 0))) : wkCells.length; // 시험 주는 4교시까지 (시험이 더 있으면 그만큼)
-  const exTime = i => { const t = [...new Set(offs.flatMap(o => o.exams.filter(x => x.p === i + 1 && x.s).map(x => x.s + "~" + x.e)))]; return t.length === 1 ? t[0] : ""; };
+  const exTime = i => { const n = examNorm(offs.flatMap(o => o.exams), i + 1); return n ? n.s + "~" + n.e : ""; };
+  const exOdd = (x, i) => { const n = examNorm(offs.flatMap(o => o.exams), i + 1); return n && x.s && x.e !== n.e; };
   const exClick = (td, key) => { if(canWrite()){ td.tabIndex = 0; td.title = "시험 시간표 넣기·고치기"; td.onclick = () => openExams(key); td.onkeydown = e => { if(e.key === "Enter") td.onclick(); }; } return td; };
   // 시험·휴업일: 교시가 적힌 시험은 그 교시 줄에, 아니면 그날 칸을 하나로 합쳐 이유(와 시험 목록)를 보여 줌
   const offCell = (key, o, i) => {
     if(o.exams.some(x => x.p)){ // 칸마다 한 줄씩 (길면 …), 시간·전체 과목은 마우스를 올리면
       const l = o.exams.filter(x => x.p === i + 1), td = el("td",{className:"ttoff" + (l.length ? " ttex" : "") + (key === today ? " on" : "")}, ...l.map(x => el("span",{className:"exl"}, x.t.replace(/^([1-3])\s*학년\s*/, "$1 "))),
-        exAll && l.length && !exTime(i) ? el("small",{className:"extm"}, [...new Set(l.filter(x => x.s).map(x => x.s + "~\u200b" + x.e))].join(", ")) : null);
+        l.some(x => exOdd(x, i)) ? el("span",{className:"exodd","aria-label":"다른 날과 시험 시간이 달라요"}, "!") : null);
       exClick(td, key); if(l.length) td.title = l.map(x => (x.s ? x.s + "~" + x.e + " " : "") + x.t).join("\n"); return td; }
     if(i) return null;
     return exClick(el("td",{className:"ttoff" + (key === today ? " on" : ""),rowSpan:nR},
@@ -3179,6 +3181,16 @@ function parseExams(text){
   }
   return out;
 }
+// 시험 교시 시간: 그 교시에 가장 많이 쓰인 끝 시각, 시작은 그중 가장 이른 것 (자습으로 늦게 시작해도 같은 교시 시간으로)
+function examNorm(list, p){
+  const l = list.filter(x => x.p === p && x.s); if(!l.length) return null;
+  const n = {}; l.forEach(x => n[x.e] = (n[x.e] || 0) + 1);
+  const e = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b))[0];
+  return { s:l.filter(x => x.e === e).map(x => x.s).sort()[0], e };
+}
+// 끝 시각이 다른 시험 (선생님이 확인할 것)
+const examOdd = ex => { const all = Object.values(ex).flat(); return Object.keys(ex).sort().flatMap(k => ex[k].filter(x => { const n = examNorm(all, x.p); return n && x.s && x.e !== n.e; }).map(x => Number(k.slice(5, 7)) + "/" + Number(k.slice(8)) + " " + x.p + "교시 " + x.s + "~" + x.e + " (보통 " + examNorm(all, x.p).s + "~" + examNorm(all, x.p).e + ")")); };
+setTimeout(() => { const l = [{ p:1, s:"08:20", e:"09:10" }, { p:1, s:"08:30", e:"09:10" }, { p:1, s:"08:20", e:"09:00" }]; const n = examNorm(l, 1); console.assert(n.s === "08:20" && n.e === "09:10", "examNorm"); console.assert(examOdd({ "2026-12-11":[l[2]], "2026-12-07":[l[0], l[1]] }).length === 1, "examOdd"); });
 const examsText = ex => Object.keys(ex).sort().map(k => [k + " (" + WD[parseYmd(k).getDay()] + ")", ...ex[k].map(x => [x.p ? x.p + "교시" : "", x.s ? x.s + "~" + x.e : "", x.t].filter(Boolean).join(" "))].join("\n")).join("\n\n");
 setTimeout(() => { const r = parseExams("2026-12-15 (화)\n1교시\t09:00~09:50\t2학년 생명과학\n2교시 10:10 ~ 11:00 감독 2-3\n2026.12.16 1교시 화학"); console.assert(Object.keys(r).join() === "2026-12-15,2026-12-16" && r["2026-12-15"][1].s === "10:10" && r["2026-12-15"][1].t === "감독 2-3" && r["2026-12-16"][0].p === 1 && r["2026-12-16"][0].t === "화학", "parseExams"); });
 // 시험 시간표 파일(엑셀·CSV 표) → 붙여 넣기 글. 'n교시'가 머리 줄(또는 첫 열)에 있는 표는 날짜 줄마다 교시별로, 아니면 줄마다 이어 붙임
@@ -3270,8 +3282,8 @@ function openExams(k){
   const today = ymd(new Date()), soon = [...new Set(events.filter(e => !e.cat && EXAM_RE.test(e.title) && e.date >= ymd(addDays(new Date(), -7))).map(e => e.date))].sort();
   const near = soon.filter(d => d <= ymd(addDays(parseYmd(soon[0] || today), 14))); // 가장 가까운 시험 기간(2주 안)만
   ta.value = examsText(ex) || near.map(d => Number(d.slice(5, 7)) + "/" + Number(d.slice(8)) + " (" + WD[parseYmd(d).getDay()] + ")\n").join("\n");
-  const info = el("p",{className:"hint"});
-  const check = () => { try{ const r = parseExams(ta.value), n = Object.keys(r).length; info.textContent = n ? n + "일, " + Object.values(r).flat().length + "개 시간을 읽었어요. 이 날들은 수업 시간표 대신 시험 시간표가 나와요." : "아직 읽은 시험 시간이 없어요."; info.classList.remove("err"); }catch(e){ info.textContent = e.message; info.classList.add("err"); } };
+  const info = el("p",{className:"hint",style:"white-space:pre-line"});
+  const check = () => { try{ const r = parseExams(ta.value), n = Object.keys(r).length; const odd = [...new Set(examOdd(r))]; info.textContent = (n ? n + "일, " + Object.values(r).flat().length + "개 시간을 읽었어요. 이 날들은 수업 시간표 대신 시험 시간표가 나와요." : "아직 읽은 시험 시간이 없어요.") + (odd.length ? "\n⚠ 다른 날과 끝나는 시간이 달라요. 맞는지 확인해 주세요: " + odd.join(" · ") : ""); info.classList.remove("err"); }catch(e){ info.textContent = e.message; info.classList.add("err"); } };
   ta.oninput = check; check();
   const save = el("button",{className:"btn",type:"button"}, "저장");
   save.onclick = async () => { let r; try{ r = parseExams(ta.value); }catch(e){ return say(e.message); }
