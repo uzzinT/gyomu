@@ -233,7 +233,8 @@ nav{margin-bottom:14px}
 .ttexam{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px;text-align:left;color:var(--ink);font-size:.8rem;line-height:1.3}
 .ttexam small{display:block;color:var(--muted);font-size:.7rem}
 .exsample{border:1px dashed var(--line);border-radius:12px;padding:8px 12px;background:var(--paper2,#f7f7f2);font-size:.8rem}.exsample>b{color:var(--muted);font-weight:600}.exsample pre{margin:4px 0 0;font:inherit;line-height:1.5;white-space:pre-wrap;color:var(--ink)}
-.ttkind{display:block;font-size:.62rem;font-weight:700;color:var(--muted);line-height:1.1}.tgrid td{position:relative}
+/* 교체·보강 표시는 칸 왼쪽 위 작은 글씨로 (줄이 늘어 칸 높이가 달라지지 않게) */
+.ttkind{position:absolute;top:0;left:2px;font-size:.7rem;font-weight:700;color:var(--muted);line-height:1.1}.tgrid td{position:relative}
 .ttback{position:absolute;top:0;right:1px;border:0;background:none;color:var(--muted);font-size:.7rem;line-height:1;padding:2px;cursor:pointer}
 .ttback:hover{color:var(--ink)}
 
@@ -1212,7 +1213,7 @@ nav .tabback:hover{background:rgba(255,255,255,.12);color:#fff}
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "3d287e1b16";
+(() => { const MINE = "15eaad82bf";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -2264,7 +2265,7 @@ function renderTT(){
   const offs = dates.map(d => { const k = ymd(d), o = dayOff(k); return o && tt.overrides[k] && Object.keys(tt.overrides[k]).some(x => !x.startsWith("k")) ? null : o; }); // 그날 따로 고친 칸이 있으면 수업 시간표대로
   const cols = dates.map(d => colOf(ymd(d)));
   const head = el("tr",{}, el("th",{}, "교시"), ...dates.map((d, j) =>
-    el("th",{className: ymd(d) === today ? "on" : ""}, DAYS[j], el("small",{}, (d.getMonth() + 1) + "/" + d.getDate()), offs[j]?.exams.some(x => x.p) ? el("small",{className:"ttoffwhy"}, offs[j].why) : !offs[j] && cols[j] !== j ? el("small",{className:"ttoffwhy"}, DAYS[cols[j]] + " 시간표") : null)));
+    el("th",{className: ymd(d) === today ? "on" : ""}, DAYS[j], el("small",{}, (d.getMonth() + 1) + "/" + d.getDate()), offs[j]?.exams.some(x => x.p) ? el("small",{className:"ttoffwhy"}, offs[j].why) : !offs[j] && cols[j] !== j ? el("small",{className:"ttoffwhy"}, DAYS[cols[j]] + " 시간표") : el("small",{className:"ttoffwhy","aria-hidden":"true"}, "\u00a0"))));  // 늘 한 줄 비워 둬서 머리 높이가 주마다 같게
   const B = bells(), M = weekOff === 0 ? ttMark() : null, wkTerm = autoTerm(dates[0]), wkCells = cellsFor(ymd(dates[0])), past = wkCells !== tt.cells;
   const exTxt = x => [x.s ? el("small",{}, x.s + "~" + x.e) : null, x.t];
   const exClick = (td, key) => { if(canWrite()){ td.tabIndex = 0; td.title = "시험 시간표 넣기·고치기"; td.onclick = () => openExams(key); td.onkeydown = e => { if(e.key === "Enter") td.onclick(); }; } return td; };
@@ -2286,7 +2287,7 @@ function renderTT(){
       td.append(inp); setTimeout(() => { inp.focus(); inp.select(); }, 0);
     } else {
       td.append(cellView(has ? ov : r[cols[j]]));
-      const kq = kindOf("my", key, i); if(kq){ td.classList.remove("swap"); td.classList.add(kq.t === "보강" ? "cover" : "swap"); td.title = kindText(kq); td.append(el("span",{className:"ttkind"}, kq.t)); }
+      const kq = kindOf("my", key, i); if(kq){ td.classList.remove("swap"); td.classList.add(kq.t === "보강" ? "cover" : "swap"); td.title = kindText(kq); td.append(el("span",{className:"ttkind","aria-label":kq.t}, kq.t === "보강" ? "+" : "⇄")); }
       const lg = logOf(key, i); if(lg) td.append(el("span",{className:"logmark",title:lg.text}, "✎"));
       if(has && edit){
         const back = el("button",{className:"ttback",type:"button",title:"기본 시간표로 되돌리기","aria-label":"기본 시간표로 되돌리기"}, "↺");
@@ -4939,7 +4940,7 @@ function classWeekTable(cells, edit){
     el("thead",{}, el("tr",{}, el("th",{}, "교시"), ...dates.map((d, j) => el("th",{className:ymd(d) === today ? "on" : ""}, DAYS[j], el("small",{}, " " + (d.getMonth() + 1) + "/" + d.getDate()))))),
     el("tbody",{}, ...cells.map((r, p) => el("tr",{}, el("th",{}, String(p + 1)), ...dates.map((d, j) => {
       const k = ymd(d), q = kindOf("cls", k, p), td = el("td",{className:(markCls(M, p, j) + (q ? q.t === "보강" ? " cover" : " swap" : "")).trim()}, cellView(slotVal("cls", k, p)));
-      if(q){ td.title = kindText(q); td.append(el("span",{className:"ttkind"}, q.t)); }
+      if(q){ td.title = kindText(q); td.append(el("span",{className:"ttkind","aria-label":q.t}, q.t === "보강" ? "+" : "⇄")); }
       if(edit){ td.tabIndex = 0; td.style.cursor = "pointer"; td.onclick = () => openChange("cls", k, p); td.onkeydown = e => { if(e.key === "Enter") td.onclick(); }; }
       return td; }))))));
 }
