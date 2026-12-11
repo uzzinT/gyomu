@@ -232,6 +232,7 @@ nav{margin-bottom:14px}
 .tt td.ttoff:has(.ttexam){background:color-mix(in srgb,var(--sun) 10%,var(--paper));vertical-align:top}
 .ttexam{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px;text-align:left;color:var(--ink);font-size:.8rem;line-height:1.3}
 .ttexam small{display:block;color:var(--muted);font-size:.7rem}
+.exsample{border:1px dashed var(--line);border-radius:12px;padding:8px 12px;background:var(--paper2,#f7f7f2);font-size:.8rem}.exsample>b{color:var(--muted);font-weight:600}.exsample pre{margin:4px 0 0;font:inherit;line-height:1.5;white-space:pre-wrap;color:var(--ink)}
 .ttkind{display:block;font-size:.62rem;font-weight:700;color:var(--muted);line-height:1.1}.tgrid td{position:relative}
 .ttback{position:absolute;top:0;right:1px;border:0;background:none;color:var(--muted);font-size:.7rem;line-height:1;padding:2px;cursor:pointer}
 .ttback:hover{color:var(--ink)}
@@ -3157,6 +3158,44 @@ function parseExams(text){
 }
 const examsText = ex => Object.keys(ex).sort().map(k => [k + " (" + WD[parseYmd(k).getDay()] + ")", ...ex[k].map(x => [x.p ? x.p + "교시" : "", x.s ? x.s + "~" + x.e : "", x.t].filter(Boolean).join(" "))].join("\n")).join("\n\n");
 setTimeout(() => { const r = parseExams("2026-12-15 (화)\n1교시\t09:00~09:50\t2학년 생명과학\n2교시 10:10 ~ 11:00 감독 2-3\n2026.12.16 1교시 화학"); console.assert(Object.keys(r).join() === "2026-12-15,2026-12-16" && r["2026-12-15"][1].s === "10:10" && r["2026-12-15"][1].t === "감독 2-3" && r["2026-12-16"][0].p === 1 && r["2026-12-16"][0].t === "화학", "parseExams"); });
+// 시험 시간표 파일(엑셀·CSV 표) → 붙여 넣기 글. 'n교시'가 머리 줄(또는 첫 열)에 있는 표는 날짜 줄마다 교시별로, 아니면 줄마다 이어 붙임
+function examsFromRows(rows){
+  rows = rows.map(r => (r || []).map(c => String(c ?? "").replace(/\s+/g, " ").trim()));
+  const dateOf = c => { const m = c.match(/(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/) || c.match(/(?:^|\D)()(\d{1,2})\s*[/.월]\s*(\d{1,2})\s*일?/); return m ? (m[1] ? ymd(new Date(+m[1], m[2] - 1, +m[3])) : mdToYmd(+m[2], +m[3])) || "" : ""; };
+  const isP = c => /^\d{1,2}\s*교시/.test(c);
+  let hi = rows.findIndex(r => r.filter(isP).length >= 2);
+  if(hi < 0){ // 교시가 세로(첫 열)로 있으면 뒤집어서
+    const w = Math.max(0, ...rows.map(r => r.length)), T = Array.from({length:w}, (_, x) => rows.map(r => r[x] || ""));
+    const ti = T.findIndex(r => r.filter(isP).length >= 2); if(ti >= 0){ rows = T; hi = ti; }
+  }
+  if(hi < 0) return rows.map(r => r.filter(Boolean).join(" ")).filter(Boolean).join("\n");
+  const TM = /(\d{1,2}):(\d{2})\s*[~∼-]\s*(\d{1,2}):(\d{2})/;
+  const cols = rows[hi].map((c, x) => { const m = c.match(/^(\d{1,2})\s*교시/); if(!m) return null; const t = (c + " " + (rows[hi + 1]?.[x] || "")).match(TM);
+    return { x, p:+m[1], time:t ? t[1].padStart(2, "0") + ":" + t[2] + "~" + t[3].padStart(2, "0") + ":" + t[4] : "" }; }).filter(Boolean);
+  const out = []; let day = "";
+  rows.slice(hi + 1).forEach(r => {
+    const lead = r.slice(0, cols[0].x), d = lead.map(dateOf).find(Boolean);
+    if(d && d !== day){ day = d; out.push("", Number(d.slice(5, 7)) + "/" + Number(d.slice(8)) + " (" + WD[parseYmd(d).getDay()] + ")"); }
+    if(!day) return;
+    const who = lead.filter(c => c && !dateOf(c) && !/^\(?[월화수목금토일]\)?(요일)?$/.test(c) && !/^\d+\s*일차$/.test(c)).join(" "); // 학년 칸 같은 것
+    cols.forEach(c => { const v = r[c.x]; if(v && !TM.test(v) && !/^[-–—x×]$/i.test(v)) out.push(c.p + "교시 " + (c.time ? c.time + " " : "") + (who ? who + " " : "") + v); });
+  });
+  return out.join("\n").trim();
+}
+setTimeout(() => {
+  const a = examsFromRows([["날짜","학년","1교시","2교시"],["","","09:00~09:50","10:10~11:00"],["12/15(화)","1학년","국어","수학"],["","2학년","생명과학",""],["12/16(수)","1학년","영어","-"]]);
+  const b = examsFromRows([["교시","12/15","12/16"],["1교시 09:00~09:50","국어","영어"],["2교시","수학",""]]);
+  console.assert(Object.values(parseExams(a)).flat().length === 4 && parseExams(a)[mdToYmd(12, 15)][2].t === "2학년 생명과학" && parseExams(a)[mdToYmd(12, 15)][0].s === "09:00", "examsFromRows grid");
+  console.assert(parseExams(b)[mdToYmd(12, 16)][0].t === "영어" && parseExams(b)[mdToYmd(12, 15)][1].p === 2, "examsFromRows flipped");
+});
+async function examsFileText(f){
+  if(/\.pdf$/i.test(f.name)) return (await pdfLines(f)).map(l => l.trim()).filter(Boolean).join("\n");
+  if(/\.txt$/i.test(f.name)) return await f.text();
+  if(/\.(xlsx|xls|csv)$/i.test(f.name)){ await xlsxReady(); const wb = XLSX.read(await f.arrayBuffer(), { type:"array" });
+    return wb.SheetNames.map(n => examsFromRows(XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1, defval:"", raw:false }))).filter(Boolean).join("\n\n"); }
+  throw new Error("엑셀·CSV·PDF·TXT 파일만 읽을 수 있어요. 한글 파일은 PDF나 엑셀로 저장해서 올려 주세요.");
+}
+const EXAM_SAMPLE = "12/15 (화)\n1교시 09:00~09:50 1학년 국어\n2교시 10:10~11:00 2학년 생명과학\n3교시 11:20~12:10 감독 2-3\n\n12/16 (수)\n1교시 09:00~09:50 2학년 화학";
 function openExams(k){
   const ex = config.exams || {};
   const ta = el("textarea",{className:"field",rows:14,"aria-label":"시험 시간표",placeholder:"날짜 줄 아래에 교시·시간·내용을 한 줄씩 적어요. 엑셀·한글 표를 복사해 붙여 넣어도 돼요.\n예)\n12/15 (화)\n1교시 09:00~09:50 2학년 생명과학\n2교시 10:10~11:00 감독 2-3\n\n12/16 (수)\n1교시 09:00~09:50 1학년 통합과학"});
@@ -3170,7 +3209,15 @@ function openExams(k){
   const save = el("button",{className:"btn",type:"button"}, "저장");
   save.onclick = async () => { let r; try{ r = parseExams(ta.value); }catch(e){ return say(e.message); }
     save.disabled = true; try{ await store.saveConfigPatch({ exams:r }); $("dayDlg").close(); say("✓ 시험 시간표를 저장했어요."); renderHome(); }catch(e){ save.disabled = false; say(e?.message || "저장하지 못했어요."); } };
-  modal("시험 시간표", el("p",{className:"hint"}, "학사일정의 시험·휴업일·방학에는 수업 시간표가 비어요. 시험 날은 여기 적은 시험 시간표가 그 자리에 나와요."), ta, info, el("div",{className:"actions"}, el("span",{className:"spacer"}), save));
+  const file = el("input",{type:"file",accept:".xlsx,.xls,.csv,.pdf,.txt",hidden:true});
+  file.onchange = async () => { const f = file.files[0]; if(!f) return; file.value = "";
+    try{ const t = (await examsFileText(f)).trim(); if(!t) return say("파일에서 글을 찾지 못했어요.");
+      ta.value = t; check(); say("파일 내용을 채웠어요. 맞는지 보고 고친 뒤 [저장]을 눌러 주세요."); }
+    catch(e){ say(e?.message || "파일을 읽지 못했어요."); } };
+  modal("시험 시간표", el("p",{className:"hint"}, "학사일정의 시험·휴업일·방학에는 수업 시간표가 비어요. 시험 날은 여기 적은 시험 시간표가 그 자리에 나와요."),
+    el("div",{className:"exsample"}, el("b",{}, "이렇게 적어요 (날짜 줄 아래에 교시 · 시간 · 내용)"), el("pre",{}, EXAM_SAMPLE)),
+    el("div",{className:"actions"}, navBtn("📄 파일로 채우기", () => file.click(), "시험 시간표 파일(엑셀·CSV·PDF)로 채우기"), el("span",{className:"hint"}, "엑셀·CSV 표가 가장 잘 읽혀요"), file),
+    ta, info, el("div",{className:"actions"}, el("span",{className:"spacer"}), save));
 }
 // 지금 수업 중이면 그 교시, 아니면 오늘 남은 다음 수업. 없으면 null
 function nowSlot(d = new Date()){
