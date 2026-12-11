@@ -3156,7 +3156,10 @@ setTimeout(() => { const r = parseExams("2026-12-15 (화)\n1교시\t09:00~09:50\
 function openExams(k){
   const ex = config.exams || {};
   const ta = el("textarea",{className:"field",rows:14,"aria-label":"시험 시간표",placeholder:"날짜 줄 아래에 교시·시간·내용을 한 줄씩 적어요. 엑셀·한글 표를 복사해 붙여 넣어도 돼요.\n예)\n12/15 (화)\n1교시 09:00~09:50 2학년 생명과학\n2교시 10:10~11:00 감독 2-3\n\n12/16 (수)\n1교시 09:00~09:50 1학년 통합과학"});
-  ta.value = examsText(ex) || (k ? Number(k.slice(5, 7)) + "/" + Number(k.slice(8)) + "\n" : "");
+  // 시험 날을 눌러도 [시험] 단추를 눌러도 같게: 넣어 둔 것, 없으면 학사일정의 다가오는 시험 날짜를 미리 적어 둠
+  const today = ymd(new Date()), soon = [...new Set(events.filter(e => !e.cat && EXAM_RE.test(e.title) && e.date >= ymd(addDays(new Date(), -7))).map(e => e.date))].sort();
+  const near = soon.filter(d => d <= ymd(addDays(parseYmd(soon[0] || today), 14))); // 가장 가까운 시험 기간(2주 안)만
+  ta.value = examsText(ex) || near.map(d => Number(d.slice(5, 7)) + "/" + Number(d.slice(8)) + " (" + WD[parseYmd(d).getDay()] + ")\n").join("\n");
   const info = el("p",{className:"hint"});
   const check = () => { try{ const r = parseExams(ta.value), n = Object.keys(r).length; info.textContent = n ? n + "일, " + Object.values(r).flat().length + "개 시간을 읽었어요. 이 날들은 수업 시간표 대신 시험 시간표가 나와요." : "아직 읽은 시험 시간이 없어요."; info.classList.remove("err"); }catch(e){ info.textContent = e.message; info.classList.add("err"); } };
   ta.oninput = check; check();
