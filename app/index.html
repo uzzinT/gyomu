@@ -224,7 +224,7 @@ nav{margin-bottom:14px}
 .tgrid td.nowcell{outline:3px solid var(--sun);outline-offset:-3px;font-weight:700;background:color-mix(in srgb,var(--sun) 12%,var(--paper))}
 .tt td.nowcell{outline:3px solid var(--sun);outline-offset:-3px;font-weight:700;background:color-mix(in srgb,var(--sun) 12%,var(--paper))}
 .tt td.swap{background:color-mix(in srgb,var(--ochre) 22%,var(--paper));font-weight:600}
-.tt td.cut{background:repeating-linear-gradient(135deg,var(--paper),var(--paper) 6px,color-mix(in srgb,var(--danger) 10%,var(--paper)) 6px,color-mix(in srgb,var(--danger) 10%,var(--paper)) 12px)}.tt td.cut .ttkind{color:var(--danger)}
+.tt td.cut{background:repeating-linear-gradient(135deg,var(--paper),var(--paper) 6px,color-mix(in srgb,var(--danger) 10%,var(--paper)) 6px,color-mix(in srgb,var(--danger) 10%,var(--paper)) 12px)}.tt td.cut .ttkind{color:var(--danger)}.tt td.cut .cutwhy{display:block;font-size:.72rem;font-weight:700;color:var(--danger);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tt td.cover,.tgrid td.cover{background:color-mix(in srgb,var(--sky,#38bdf8) 18%,var(--paper));font-weight:600}.tgrid td.swap{background:color-mix(in srgb,var(--ochre) 22%,var(--paper));font-weight:600}
 .tt td.ttoff{vertical-align:middle;background:repeating-linear-gradient(135deg,var(--paper),var(--paper) 8px,color-mix(in srgb,var(--line) 45%,var(--paper)) 8px,color-mix(in srgb,var(--line) 45%,var(--paper)) 16px);color:var(--muted)}
 .tt td.ttoff>b{display:block;color:var(--ink);font-size:.82rem}
@@ -1224,7 +1224,7 @@ body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt ta
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "5f7468fa5f";
+(() => { const MINE = "6e2d00a405";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -2215,8 +2215,8 @@ const TTSRC = {
   cls: { ov:() => classOv, periods:() => classGrid()?.cells.length || 7, base:(k, i) => classGrid()?.cells[i]?.[wdOf(k)] || "", show:v => String(v || "").split("\n").filter(Boolean).join(" · "), save:ov => store.saveClassOv(ov) },
 };
 const slotVal = (src, k, i) => { const o = TTSRC[src].ov()[k]; return o && o[i] !== undefined ? o[i] : TTSRC[src].base(k, i); };
-const kindOf = (src, k, i) => { const [t = "", a = "", b = ""] = String(TTSRC[src].ov()[k]?.["k" + i] || "").split("|"); return t ? { t, d:t === "교체" ? a : "", p:b === "" ? -1 : Number(b), who:t === "보강" ? a : "" } : null; };
-const kindText = q => !q ? "" : q.t === "삭제" ? "이날 수업 없음 (뺌)" : q.t === "교체" ? (q.d ? dayLabel(parseYmd(q.d)) + " " + (q.p + 1) + "교시와 교체" : "교체") : "보강" + (q.who ? " · " + q.who : "");
+const kindOf = (src, k, i) => { const [t = "", a = "", b = ""] = String(TTSRC[src].ov()[k]?.["k" + i] || "").split("|"); return t ? { t, d:t === "교체" ? a : "", p:b === "" ? -1 : Number(b), who:t === "보강" ? a : "", why:t === "삭제" ? a : "" } : null; };
+const kindText = q => !q ? "" : q.t === "삭제" ? (q.why ? q.why + " (수업 뺌)" : "이날 수업 없음 (뺌)") : q.t === "교체" ? (q.d ? dayLabel(parseYmd(q.d)) + " " + (q.p + 1) + "교시와 교체" : "교체") : "보강" + (q.who ? " · " + q.who : "");
 // 여러 칸을 한 번에: [[날짜, 교시, 값 또는 null(원래대로), 표시]]
 function ttChange(src, list){
   const ov = structuredClone(TTSRC[src].ov());
@@ -2307,7 +2307,8 @@ function renderTT(){
       td.append(inp); setTimeout(() => { inp.focus(); inp.select(); }, 0);
     } else {
       td.append(cellView(has ? ov : r[cols[j]]));
-      const kq = kindOf("my", key, i); if(kq){ td.classList.remove("swap"); td.classList.add(kq.t === "보강" ? "cover" : kq.t === "삭제" ? "cut" : "swap"); td.title = kindText(kq) + (kq.t === "삭제" && r[cols[j]] ? " · 원래 " + splitCell(r[cols[j]]).filter(Boolean).join(" ") : ""); td.append(el("span",{className:"ttkind","aria-label":kq.t}, kq.t === "보강" ? "+" : kq.t === "삭제" ? "✕" : "⇄")); }
+      const kq = kindOf("my", key, i); if(kq){ td.classList.remove("swap"); td.classList.add(kq.t === "보강" ? "cover" : kq.t === "삭제" ? "cut" : "swap"); td.title = kindText(kq) + (kq.t === "삭제" && r[cols[j]] ? " · 원래 " + splitCell(r[cols[j]]).filter(Boolean).join(" ") : ""); td.append(el("span",{className:"ttkind","aria-label":kq.t}, kq.t === "보강" ? "+" : kq.t === "삭제" ? "✕" : "⇄"));
+        if(kq.why && !Array.from({length:i}, (_, p) => kindOf("my", key, p)).some(q => q?.why)) td.append(el("span",{className:"cutwhy"}, kq.why)); } // 일정 이름은 그날 맨 위 뺀 칸에만
       const lg = logOf(key, i); if(lg) td.append(el("span",{className:"logmark",title:lg.text}, "✎"));
       if(has && edit){
         const back = el("button",{className:"ttback",type:"button",title:"기본 시간표로 되돌리기","aria-label":"기본 시간표로 되돌리기"}, "↺");
@@ -3490,7 +3491,7 @@ function openSlot(key, i, base){
   const cutBtn = kq?.t === "삭제" ? navBtn("↺ 이 수업 되살리기", async () => { await ttRevert("my", key, i); $("dayDlg").close(); say("수업을 되살렸어요."); }, "뺀 수업 되살리기")
     : base || cur ? navBtn("✕ 이 수업 빼기", async () => { await ttChange("my", [[key, i, "", "삭제|"]]); $("dayDlg").close(); say("✓ " + dayLabel(d) + " " + (i + 1) + "교시 수업을 뺐어요. (칸을 눌러 되살릴 수 있어요)"); }, "이날 이 교시 수업 빼기") : null;
   const dayBtn = !dayPs.length ? null : allCut ? navBtn("이날 수업 모두 되살리기", async () => { await ttChange("my", dayPs.map(p => [key, p, null])); $("dayDlg").close(); say("이날 수업을 되살렸어요."); }, "이날 뺀 수업 모두 되살리기")
-    : navBtn("이날 수업 모두 빼기", async () => { if(!confirm(dayLabel(d) + " 수업 " + dayPs.length + "개를 모두 뺄까요? (교체·보강한 칸도 빠져요)")) return; await ttChange("my", dayPs.map(p => [key, p, "", "삭제|"])); $("dayDlg").close(); say("✓ " + dayLabel(d) + " 수업을 모두 뺐어요."); }, "이날 수업 모두 빼기 (방학식 등)");
+    : navBtn("이날 수업 모두 빼기", async () => { const why = prompt(dayLabel(d) + " 수업 " + dayPs.length + "개를 모두 빼요. (교체·보강한 칸도 빠져요)\n이날 일정 이름을 적어 주세요. 예: 방학식, 체험학습, 출장 (비워도 돼요)", ""); if(why === null) return; await ttChange("my", dayPs.map(p => [key, p, "", "삭제|" + why.replace(/\|/g, " ").trim().slice(0, 30)])); $("dayDlg").close(); say("✓ " + dayLabel(d) + " 수업을 모두 뺐어요."); }, "이날 수업 모두 빼기 (방학식 등)");
   const kids = [
     edit ? el("div",{className:"tt-tools"}, navBtn("⇄ 교체 · 보강", () => openChange("my", key, i, () => openSlot(key, i, base)), "다른 날 수업과 교체하거나 보강 넣기"), cutBtn, dayBtn, kq ? el("span",{className:"hint"}, kindText(kq)) : "") : null,
     el("div",{className:"two"}, el("label",{className:"memo-label"}, "이날 수업", cls), el("label",{className:"memo-label"}, "교실", room)),
