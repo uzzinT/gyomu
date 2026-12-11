@@ -1211,6 +1211,15 @@ nav .tabback:hover{background:rgba(255,255,255,.12);color:#fff}
 #fbReauth{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:80;display:flex;gap:12px;align-items:center;padding:10px 12px 10px 18px;border-radius:999px;background:var(--forest);color:#fff;box-shadow:0 12px 30px -12px rgba(0,0,0,.45);font-size:.86rem;max-width:calc(100vw - 24px)}
 #fbReauth .btn{flex:none}
 </style>
+<script>
+(() => { const MINE = "3d287e1b16";
+  const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
+    if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
+      b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
+      b.querySelector("button").onclick = () => location.reload(); document.body.append(b); } }catch{} };
+  setInterval(check, 5 * 60000); document.addEventListener("visibilitychange", () => { if(!document.hidden) check(); }); setTimeout(check, 5000); })();
+</script>
+<style>#appUpd{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:90;display:flex;gap:12px;align-items:center;padding:8px 10px 8px 16px;border-radius:999px;background:var(--forest);color:#fff;box-shadow:0 12px 30px -12px rgba(0,0,0,.45);font-size:.88rem;max-width:calc(100vw - 24px)}#appUpd .btn{flex:none}</style>
 <script id="errTrap">
 // 화면이 멈추면 원인을 상태 줄에 보여 줌 (본 스크립트의 문법 오류까지 잡도록 따로 둠)
 window.addEventListener("error", e => { const s = document.getElementById("status"); if(s) s.textContent = "오류: " + e.message + " (줄 " + e.lineno + ")"; });

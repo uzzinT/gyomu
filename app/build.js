@@ -24,6 +24,19 @@ const V = "10.14.1", head = [
 #fbReauth{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:80;display:flex;gap:12px;align-items:center;padding:10px 12px 10px 18px;border-radius:999px;background:var(--forest);color:#fff;box-shadow:0 12px 30px -12px rgba(0,0,0,.45);font-size:.86rem;max-width:calc(100vw - 24px)}
 #fbReauth .btn{flex:none}
 </style>`].join("\n");
-swap('<script id="errTrap">', head + '\n<script id="errTrap">');
+// 새 버전 알림: 브라우저·설치한 앱이 예전 화면을 붙들고 있으면(최대 10분 넘게) 새 버전이 나온 걸 알려 주고 [새로고침]
+const upd = `<script>
+(() => { const MINE = "__APPVER__";
+  const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
+    if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
+      b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
+      b.querySelector("button").onclick = () => location.reload(); document.body.append(b); } }catch{} };
+  setInterval(check, 5 * 60000); document.addEventListener("visibilitychange", () => { if(!document.hidden) check(); }); setTimeout(check, 5000); })();
+</script>
+<style>#appUpd{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:90;display:flex;gap:12px;align-items:center;padding:8px 10px 8px 16px;border-radius:999px;background:var(--forest);color:#fff;box-shadow:0 12px 30px -12px rgba(0,0,0,.45);font-size:.88rem;max-width:calc(100vw - 24px)}#appUpd .btn{flex:none}</style>`;
+swap('<script id="errTrap">', head + "\n" + upd + '\n<script id="errTrap">');
+const ver = require("crypto").createHash("sha1").update(s).digest("hex").slice(0, 10);
+s = s.replace("__APPVER__", ver);
+fs.writeFileSync(path.join(__dirname, "version.json"), JSON.stringify({ v:ver }));
 fs.writeFileSync(out, s);
 console.log("만들었어요:", out, Math.round(s.length / 1024) + "KB");
