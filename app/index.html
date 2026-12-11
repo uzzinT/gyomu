@@ -1218,7 +1218,7 @@ body .tt thead th,body.onhome .home4 .col:nth-child(2)>.tt thead th{height:44px!
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "4544c62766";
+(() => { const MINE = "76fdcb766f";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -2267,7 +2267,7 @@ function openChange(src, k, i, back){
 }
 function renderTT(){
   const dates = weekDates(weekOff), today = ymd(new Date()), edit = canWrite();
-  const offs = dates.map(d => { const k = ymd(d), o = dayOff(k); return o && tt.overrides[k] && Object.keys(tt.overrides[k]).some(x => !x.startsWith("k")) ? null : o; }); // 그날 따로 고친 칸이 있으면 수업 시간표대로
+  const offs = dates.map(d => { const k = ymd(d), o = dayOff(k); return o && !o.exams.length && tt.overrides[k] && Object.keys(tt.overrides[k]).some(x => !x.startsWith("k")) ? null : o; }); // 그날 따로 고친 칸이 있으면 수업 시간표대로 (시험 시간표를 넣은 날은 시험)
   const cols = dates.map(d => colOf(ymd(d)));
   const head = el("tr",{}, el("th",{}, "교시"), ...dates.map((d, j) =>
     el("th",{className: ymd(d) === today ? "on" : ""}, DAYS[j], el("small",{}, (d.getMonth() + 1) + "/" + d.getDate()), offs[j]?.exams.some(x => x.p) ? el("small",{className:"ttoffwhy"}, offs[j].why) : !offs[j] && cols[j] !== j ? el("small",{className:"ttoffwhy"}, DAYS[cols[j]] + " 시간표") : null)));
@@ -2275,7 +2275,7 @@ function renderTT(){
   const exTxt = x => [x.s ? el("small",{}, x.s + "~" + x.e) : null, x.t];
   // 시험 주: 그 주 평일이 모두 시험·쉬는 날이면 시험 교시 수만큼만 줄을 두고, 교시 시간은 시험 시간으로 (날마다 다르면 칸마다)
   const exAll = offs.every(Boolean) && offs.some(o => o.exams.some(x => x.p));
-  const nR = exAll ? Math.max(...offs.flatMap(o => o.exams.map(x => x.p || 0))) : wkCells.length;
+  const nR = exAll ? Math.max(4, ...offs.flatMap(o => o.exams.map(x => x.p || 0))) : wkCells.length; // 시험 주는 4교시까지 (시험이 더 있으면 그만큼)
   const exTime = i => { const t = [...new Set(offs.flatMap(o => o.exams.filter(x => x.p === i + 1 && x.s).map(x => x.s + "~" + x.e)))]; return t.length === 1 ? t[0] : ""; };
   const exClick = (td, key) => { if(canWrite()){ td.tabIndex = 0; td.title = "시험 시간표 넣기·고치기"; td.onclick = () => openExams(key); td.onkeydown = e => { if(e.key === "Enter") td.onclick(); }; } return td; };
   // 시험·휴업일: 교시가 적힌 시험은 그 교시 줄에, 아니면 그날 칸을 하나로 합쳐 이유(와 시험 목록)를 보여 줌
