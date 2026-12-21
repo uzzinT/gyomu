@@ -1225,7 +1225,7 @@ body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt ta
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "b992b5d6cf";
+(() => { const MINE = "0a7b599e18";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -3970,6 +3970,13 @@ async function openAllTodos(preset){
 }
 // ---------- 쿨메신저: PC '쿨메신저 연결'이 드라이브에 올린 메시지 (분류·요약은 PC의 Claude) ----------
 let coolFilter = { q:"", cat:"" }, coolUnread = 0;
+// PC의 Claude 로그인이 풀리면 분류가 멈춤 → 여기서 누르면 PC에 로그인 창이 뜸 (첨부 요청과 같은 길로, PC가 1분마다 확인)
+const coolLoginBtn = () => { const b = navBtn("PC에서 Claude 연결", async () => { b.disabled = true;
+  try{ await call("coolWant", "claude-login", String(Date.now())); say("✓ 1~2분 안에 PC에 로그인 창이 떠요. PC에서 로그인해 주세요."); }
+  catch(e){ b.disabled = false; say(e?.message || "PC에 알리지 못했어요. 잠시 뒤 다시 시도해 주세요."); } }, "PC에 Claude 로그인 창 띄우기"); return b; };
+// 받은 지 10분이 넘도록 분류가 안 된 메시지 수 (최근 2주)
+const coolStuck = (items, now = Date.now()) => items.filter(i => { const a = now - Date.parse(i.receivedAt); return !i.private && !i.category && a > 6e5 && a < 14 * 864e5; }).length;
+setTimeout(() => { const n = Date.parse("2026-12-21T12:00:00+09:00"), r = "2026-12-21T11:00:00+09:00"; console.assert(coolStuck([{ receivedAt:r }, { receivedAt:r, category:"할 일" }, { receivedAt:r, private:true }, { receivedAt:"2026-12-21T11:55:00+09:00" }], n) === 1, "coolStuck"); });
 async function openCool(){
   const box = el("div",{className:"coollist","data-autosave":"1"}, el("p",{className:"note"}, "불러오는 중…"));
   modal("쿨메신저", box);
@@ -4002,7 +4009,9 @@ async function openCool(){
   };
   q.oninput = () => { shown = 30; draw(); }; cs.onchange = from.onchange = to.onchange = () => { shown = 30; draw(); };
   draw();
-  box.replaceChildren(status, el("div",{className:"alltools one"}, q, cs, navBtn("설정", openCoolSettings, "쿨메신저 할 일 설정 · 금칙어"), navBtn("올린 파일", openCoolStored, "교무수첩(드라이브)에 올라간 쿨메신저 파일 보기 · 지우기")),
+  const stuck = coolStuck(items);
+  const warn = stuck ? el("div",{className:"coolsum",role:"status"}, el("b",{}, "할 일 구분을 못 한 메시지가 " + stuck + "개 있어요."), el("p",{className:"hint"}, "PC의 Claude 로그인이 풀렸을 수 있어요. 누르면 PC에 로그인 창이 뜨고, 로그인하면 밀린 것부터 저절로 구분해요."), canWrite() ? coolLoginBtn() : null) : "";
+  box.replaceChildren(status, warn, el("div",{className:"alltools one"}, q, cs, navBtn("설정", openCoolSettings, "쿨메신저 할 일 설정 · 금칙어"), navBtn("올린 파일", openCoolStored, "교무수첩(드라이브)에 올라간 쿨메신저 파일 보기 · 지우기")),
     el("div",{className:"alltools range"}, el("span",{className:"hint"}, "받은 날"), from, el("span",{}, "~"), to, el("button",{type:"button",className:"ttback",title:"기간 지우기","aria-label":"기간 지우기",onclick:() => { from.value = ""; to.value = ""; shown = 30; draw(); }}, "✕")), count, list);
 }
 // 교무수첩(드라이브 숨은 저장 공간)에 올라간 쿨메신저 파일: 드라이브 화면에는 안 보여서 여기서 확인·영구 삭제
@@ -4115,6 +4124,10 @@ async function openCoolSettings(){
       el("h3",{className:"nt-title"}, "금칙어"),
       el("p",{className:"hint"}, "제목·내용·첨부 이름에 금칙어가 들어간 메시지는 PC에서 제목·보낸 사람·시각만 받고, 내용과 첨부는 읽지도 보내지도 않아요(🔒). 띄어쓰기는 무시하고, '생명~위원회'처럼 쓰면 사이에 10글자까지 다른 글자가 있어도 걸려요. 고친 금칙어는 30분 안에 PC에 전해지고, 그 뒤 새로 온 메시지부터 적용돼요."),
       el("div",{className:"alltools one"}, inp, add), wordsBox, err),
+    el("section",{className:"coolset","data-autosave":"1"},
+      el("h3",{className:"nt-title"}, "Claude 연결"),
+      el("p",{className:"hint"}, "할 일 구분·요약이 멈췄으면 PC의 Claude 로그인이 풀린 거예요. 누르면 켜져 있는 PC에 로그인 창이 떠요. 로그인은 PC에서 직접 하세요."),
+      coolLoginBtn()),
     el("div",{className:"actions"}, navBtn("← 쿨메신저", () => openCool(), "쿨메신저로")));
   try{ words = (await call("coolWords")) || []; drawWords(); }catch(e){ wordsBox.replaceChildren(el("p",{className:"hint"}, "불러오지 못했어요.")); }
 }
