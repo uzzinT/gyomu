@@ -1388,7 +1388,8 @@
   const OLD_TABS = ["출결기록", "휴지통", "출결종류", "학사일정", "교시설정"];
   let oldKey = "", oldTimer = null;
   function mirrorOld(tabs) {
-    const c = cfgGet("config") || {}, url = c.attend && c.attend.url; if (!url || !cfgGet("attMoved")) return;
+    // 올해만: 새 학년도가 되면 출결 시트 주소가 새 사본으로 바뀌므로, 옮겨 온 그 시트와 같을 때만 씀
+    const c = cfgGet("config") || {}, url = c.attend && c.attend.url; if (!url || url !== (cfgGet("attMoved") || {}).url) return;
     const names = OLD_TABS.filter(n => (tabs[n] || []).length > 1), key = url + JSON.stringify(names.map(n => tabs[n]));
     if (!names.length || key === oldKey) return;
     clearTimeout(oldTimer); oldTimer = setTimeout(async () => {
