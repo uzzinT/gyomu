@@ -421,14 +421,14 @@ function drawTT(){
 // 출결 조회 (학생·학부모): 날짜·종류·교시·수업일 수만. 사유는 안 보임
 function drawAtt(){
   const list = data.my?.att || [], sum = {};
-  list.forEach(r => { sum[r.type] = (sum[r.type] || 0) + (r.days || 1); });
-  const total = list.reduce((n, r) => n + (r.days || 1), 0);
+  list.forEach(r => { sum[r.type] = (sum[r.type] || 0) + (r.days ?? 1); });
+  const total = list.reduce((n, r) => n + (r.days ?? 1), 0);
   return el("section",{className:"att"}, el("h2",{}, "내 출결", el("small",{textContent:list.length ? "총 " + list.length + "건 / " + total + "일" : ""})),
-    list.length ? [el("div",{className:"chips"}, ...Object.entries(sum).map(([t, n]) => el("span",{className:"chip",textContent:t + " " + n + "일"}))),
+    list.length ? [el("div",{className:"chips"}, ...Object.entries(sum).filter(([, n]) => n > 0).map(([t, n]) => el("span",{className:"chip",textContent:t + " " + n + "일"}))),
       el("div",{className:"card"}, ...list.map(r => el("div",{className:"ev"}, el("span",{className:"d",textContent:label(r.s) + (r.e && r.e !== r.s ? " ~ " + label(r.e) : "")}),
-        el("span",{className:"t"}, r.type, el("small",{className:"hint",textContent:" (" + (r.period || "-") + ")"})), el("span",{className:"days",textContent:(r.days || 1) + "일"}))))]
+        el("span",{className:"t"}, r.type, el("small",{className:"hint",textContent:" (" + (r.period || "-") + ")"})), el("span",{className:"days",textContent:(r.days ?? 1) ? r.days + "일" : "같은 날 다른 기록으로 셈"}))))]
       : el("p",{className:"empty",textContent:"등록된 출결 기록이 없어요. 정상 출석 중이에요."}),
-    el("p",{className:"hint",textContent:"참고용이에요. 일수는 실제 수업일 기준(주말·공휴일·재량휴업일 제외)이고, 정확한 출결은 담임 선생님께 여쭤 보세요."}));
+    el("p",{className:"hint",textContent:"참고용이에요. 일수는 실제 수업일 기준(주말·공휴일·재량휴업일 제외)이고, 같은 날 기록이 여럿이면 하루로 세요. 정확한 출결은 담임 선생님께 여쭤 보세요."}));
 }
 // 휴대폰 알림 켜기 안내 (알림 열쇠가 있고 아직 안 켰을 때)
 function pushTip(){

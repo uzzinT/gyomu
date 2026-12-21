@@ -1337,17 +1337,37 @@
   const schedulePublish = () => { clearTimeout(pubTimer); pubTimer = setTimeout(() => publishNotice().catch(e => console.warn("알림 앱 내보내기", e)), 2500); };
   // 학급 출결 → 학생 몫에 출결 기록 (사유 빼고: 날짜·종류·교시·수업일 수)
   let attPubKey = "";
+  // 하루 하나: 같은 날 기록이 여럿이면 교무수첩(예전 출결 앱)과 같은 순서로 대표 하나만 그날 1일로 셈 → 기록마다 days = 대표였던 수업일 수
+  // 순서: 결석 > 지각·조퇴·결과 > 그 밖 → 사유 순서(화면설정) → 교시가 많은 쪽 → 종류 순서(화면설정)
+  function attDays(list, tabs, school) {
+    const ui = (tabs["화면설정"] || []).slice(1), ord = (k, base) => { let a = []; ui.forEach(r => { if (r[0] === "집계규칙" && r[1] === k) try { a = JSON.parse(r[2]); } catch (e) {} });
+      const o = (Array.isArray(a) ? a : []).filter((n, i, x) => base.includes(n) && x.indexOf(n) === i); return o.concat(base.filter(n => !o.includes(n))); };
+    const RO = ord("사유순서", ["미인정", "인정", "질병", "기타"]), TO = ord("종류순서", ["지각", "조퇴", "결과"]), per = { 1: 6, 2: 6, 3: 6, 4: 6, 5: 6 };
+    (tabs["교시설정"] || []).slice(1).forEach(r => { const d = parseInt(r[0]); if (d >= 1 && d <= 5) per[d] = parseInt(r[1]) || 6; });
+    const big = n => /결석/.test(n) ? "결석" : /지각/.test(n) ? "지각" : /조퇴/.test(n) ? "조퇴" : /결과/.test(n) ? "결과" : null;
+    const sub = n => /질병/.test(n) ? "질병" : /미인정/.test(n) ? "미인정" : /인정/.test(n) ? "인정" : "기타";
+    const pc = (p, k) => { p = String(p || ""); if (!p) return 0; if (p.includes("종일")) return 99; let w = new Date(k + "T12:00:00").getDay(); w = w === 0 ? 1 : w === 6 ? 5 : w;
+      const maxP = per[w], num = s => s.includes("조회") ? 0 : s.includes("종례") ? maxP + 1 : (isNaN(parseInt(s)) ? null : parseInt(s));
+      return p.split(",").reduce((c, part) => { if (part.includes("~")) { const [a, b] = part.split("~").map(num); return a !== null && b !== null ? c + Math.abs(b - a) + 1 : c; } return num(part) !== null ? c + 1 : c; }, 0); };
+    const at = (arr, v) => { const i = arr.indexOf(v); return i < 0 ? 99 : i; };
+    const cmp = (a, b, k) => { const ba = big(a.type), bb = big(b.type), ra = ba === "결석" ? 0 : ba ? 1 : 2, rb = bb === "결석" ? 0 : bb ? 1 : 2; if (ra !== rb) return ra - rb;
+      const ia = at(RO, sub(a.type)), ib = at(RO, sub(b.type)); if (ia !== ib) return ia - ib;
+      const pa = pc(a.period, k), pb = pc(b.period, k); if (pa !== pb) return pb - pa; return at(TO, ba) - at(TO, bb); };
+    const byDay = {}, out = list.map(r => ({ ...r, days: 0 }));
+    out.forEach(r => { let n = 0; for (let d = new Date(r.s + "T12:00:00"); ymd(d) <= r.e && n++ < 400; d.setDate(d.getDate() + 1)) { const k = ymd(d); if (school(k)) (byDay[k] ||= []).push(r); } });
+    Object.keys(byDay).forEach(k => { byDay[k].slice().sort((a, b) => cmp(a, b, k))[0].days++; });
+    return out;
+  }
   async function publishAtt(tabs) {
     const acct = cfgGet("stuAcct") || {}, pwAll = cfgGet("stuPw") || {}; if (!Object.keys(pwAll).length && !Object.keys(acct).length) return;
-    const recs = (tabs["출결기록"] || []).slice(1).filter(r => r[0] && r[3]), key = JSON.stringify(recs.map(r => r.slice(0, 6))) + JSON.stringify(tabs["학사일정"] || []);
+    const recs = (tabs["출결기록"] || []).slice(1).filter(r => r[0] && r[3]), key = JSON.stringify(recs.map(r => r.slice(0, 6))) + JSON.stringify(["학사일정", "화면설정", "교시설정"].map(n => tabs[n] || []));
     if (key === attPubKey) return; attPubKey = key;
     const holi = (tabs["학사일정"] || []).slice(1).filter(r => r[0]).map(r => ({ s: normD(r[1]), e: normD(r[2]) || normD(r[1]) }));
     const bookHoli = new Set(get("events").filter(e => !e.cat && HOLI_RE.test(String(e.title).replace(/\([^)]*\)/g, ""))).map(e => e.date));
     const school = k => { const w = new Date(k + "T12:00:00").getDay(); return w > 0 && w < 6 && !bookHoli.has(k) && !holi.some(h => k >= h.s && k <= h.e); };
-    const days = (s, e) => { let n = 0; for (let d = new Date(s + "T12:00:00"); ymd(d) <= e && n < 400; d.setDate(d.getDate() + 1)) if (school(ymd(d))) n++; return n || 1; };
     const pubAtt = {};
     for (const no of new Set([...Object.keys(acct), ...Object.keys(pwAll)])) {
-      const list = recs.filter(r => Number(r[2]) === Number(no)).map(r => { const s = normD(r[0]), e = normD(r[1]) || s; return { s, e, type: r[4] || "", period: r[5] || "", days: days(s, e) }; }).sort((a, b) => b.s.localeCompare(a.s));
+      const list = attDays(recs.filter(r => Number(r[2]) === Number(no)).map(r => { const s = normD(r[0]), e = normD(r[1]) || s; return { s, e, type: r[4] || "", period: r[5] || "" }; }), tabs, school).sort((a, b) => b.s.localeCompare(a.s));
       if (hakbunOf(no)) pubAtt[hakbunOf(no)] = list;
     }
     await cfgPut({ pubAtt }); schedulePublish(); // 드라이브 알림 자료에도 (출결을 안 연 날에도 남게 교무수첩 자료에 둠)
