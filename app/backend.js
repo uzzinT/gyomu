@@ -1382,7 +1382,25 @@
     if (pub.status === "rejected") r.pushError = "학생 앱에 올리지 못했어요: " + (pub.reason && pub.reason.message); return r; };
   API.publishNow = async () => ({ problems: await publishNotice() });
   const attLoad0 = API.attLoad;
-  API.attLoad = async (...a) => { const r = await attLoad0(...a); publishAtt(r.tabs).catch(e => console.warn("출결 내보내기", e)); return r; };
+  API.attLoad = async (...a) => { const r = await attLoad0(...a); publishAtt(r.tabs).catch(e => console.warn("출결 내보내기", e)); mirrorOld(r.tabs); return r; };
+  // 예전 출결 시트(학생들이 보는 '출결 조회' 페이지가 읽는 곳)에도 고칠 때마다 같은 내용을 씀. 학생명부(비밀번호)·출결알림·화면설정은 안 건드림
+  // 빈 탭은 쓰지 않음 (잘못 읽혀 비었을 때 시트를 지우지 않게) → 기록을 모두 지우면 시트에는 마지막 기록이 남음
+  const OLD_TABS = ["출결기록", "휴지통", "출결종류", "학사일정", "교시설정"];
+  let oldKey = "", oldTimer = null;
+  function mirrorOld(tabs) {
+    const c = cfgGet("config") || {}, url = c.attend && c.attend.url; if (!url || !cfgGet("attMoved")) return;
+    const names = OLD_TABS.filter(n => (tabs[n] || []).length > 1), key = url + JSON.stringify(names.map(n => tabs[n]));
+    if (!names.length || key === oldKey) return;
+    clearTimeout(oldTimer); oldTimer = setTimeout(async () => {
+      try {
+        const id = sheetId(url), have = new Set((await tabsOf(id)).map(t => t.title)), ok = names.filter(n => have.has(n));
+        const span = n => "'" + n + "'!A2:" + ATT_TABS[n].split(":")[1].replace(/\d+/, ""); // 머리줄은 시트 것을 그대로 둠
+        if (ok.length) await GM([[SHEETS + "/" + id + "/values:batchClear", { method: "POST", headers: JSONH, body: JSON.stringify({ ranges: ok.map(span) }) }],
+          [SHEETS + "/" + id + "/values:batchUpdate", { method: "POST", headers: JSONH, body: JSON.stringify({ valueInputOption: "RAW", data: ok.map(n => ({ range: "'" + n + "'!A2", values: tabs[n].slice(1) })) }) }]]);
+        oldKey = key;
+      } catch (e) { console.warn("예전 출결 시트에 쓰기", e); }
+    }, 3000);
+  }
 
   // 화면 코드가 부르는 곳: 로그인·자료 준비가 끝날 때까지 기다렸다가 같은 이름의 함수를 부름
   let firstPub = false;
