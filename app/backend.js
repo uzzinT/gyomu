@@ -1334,7 +1334,7 @@
       [SHEETS + "/" + NOTICE_BOOK + "/values/" + q("'자료'!A1") + "?valueInputOption=RAW", { method: "PUT", headers: JSONH, body: JSON.stringify({ values: rows }) }]]); // 지우고 쓰기를 창구 한 번에
   }
   let pubTimer = null;
-  const schedulePublish = () => { clearTimeout(pubTimer); pubTimer = setTimeout(() => publishNotice().catch(e => console.warn("알림 앱 내보내기", e)), 2500); };
+  const schedulePublish = () => { clearTimeout(pubTimer); pubTimer = setTimeout(() => publishNotice().catch(e => console.warn("알림 앱 내보내기", e)), 800); };
   // 학급 출결 → 학생 몫에 출결 기록 (사유 빼고: 날짜·종류·교시·수업일 수)
   let attPubKey = "";
   // 하루 하나: 같은 날 기록이 여럿이면 교무수첩(예전 출결 앱)과 같은 순서로 대표 하나만 그날 1일로 셈 → 기록마다 days = 대표였던 수업일 수
@@ -1406,21 +1406,22 @@
   // 예전 출결 시트(학생들이 보는 '출결 조회' 페이지가 읽는 곳)에도 고칠 때마다 같은 내용을 씀. 학생명부(비밀번호)·출결알림·화면설정은 안 건드림
   // 빈 탭은 쓰지 않음 (잘못 읽혀 비었을 때 시트를 지우지 않게) → 기록을 모두 지우면 시트에는 마지막 기록이 남음
   const OLD_TABS = ["출결기록", "휴지통", "출결종류", "학사일정", "교시설정"];
-  let oldKey = "", oldTimer = null;
+  let oldKey = "", oldTimer = null, oldRun = Promise.resolve(), oldHave = null; // oldRun: 쓰기를 하나씩 (지우기·쓰기가 서로 섞이지 않게), oldHave: 탭 목록은 한 번만 읽음
   function mirrorOld(tabs) {
     // 올해만: 새 학년도가 되면 출결 시트 주소가 새 사본으로 바뀌므로, 옮겨 온 그 시트와 같을 때만 씀
     const c = cfgGet("config") || {}, url = c.attend && c.attend.url; if (!url || url !== (cfgGet("attMoved") || {}).url) return;
     const names = OLD_TABS.filter(n => (tabs[n] || []).length > 1), key = url + JSON.stringify(names.map(n => tabs[n]));
     if (!names.length || key === oldKey) return;
-    clearTimeout(oldTimer); oldTimer = setTimeout(async () => {
+    clearTimeout(oldTimer); oldTimer = setTimeout(() => { oldRun = oldRun.then(async () => {
       try {
-        const id = sheetId(url), have = new Set((await tabsOf(id)).map(t => t.title)), ok = names.filter(n => have.has(n));
+        const id = sheetId(url); if (!oldHave || oldHave.id !== id) oldHave = { id, set: new Set((await tabsOf(id)).map(t => t.title)) };
+        const ok = names.filter(n => oldHave.set.has(n));
         const span = n => "'" + n + "'!A2:" + ATT_TABS[n].split(":")[1].replace(/\d+/, ""); // 머리줄은 시트 것을 그대로 둠
         if (ok.length) await GM([[SHEETS + "/" + id + "/values:batchClear", { method: "POST", headers: JSONH, body: JSON.stringify({ ranges: ok.map(span) }) }],
           [SHEETS + "/" + id + "/values:batchUpdate", { method: "POST", headers: JSONH, body: JSON.stringify({ valueInputOption: "RAW", data: ok.map(n => ({ range: "'" + n + "'!A2", values: tabs[n].slice(1) })) }) }]]);
         oldKey = key;
-      } catch (e) { console.warn("예전 출결 시트에 쓰기", e); }
-    }, 3000);
+      } catch (e) { oldHave = null; console.warn("예전 출결 시트에 쓰기", e); }
+    }); }, 600);
   }
 
   // 화면 코드가 부르는 곳: 로그인·자료 준비가 끝날 때까지 기다렸다가 같은 이름의 함수를 부름
