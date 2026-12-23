@@ -1213,7 +1213,7 @@ body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt ta
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="backend.js?v=4c726fed"></script>
+<script src="backend.js?v=42d49209"></script>
 <style>
 #fbGate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--desk)}
 #fbGate .fbbox{background:var(--paper);border-radius:22px;padding:36px 32px;text-align:center;box-shadow:0 18px 40px -24px rgba(20,40,25,.35);max-width:340px}
@@ -1225,7 +1225,7 @@ body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt ta
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "c72d4d330c";
+(() => { const MINE = "8a5cd773ad";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -1420,6 +1420,7 @@ function apply(data){
   dues = data?.dues && typeof data.dues === "object" ? data.dues : {};
   memoFiles = data?.memoFiles && typeof data.memoFiles === "object" ? data.memoFiles : {};
   evNotes = data?.evNotes && typeof data.evNotes === "object" ? data.evNotes : {};
+  board = Array.isArray(data?.board) ? data.board : [];
   budgets = Array.isArray(data?.budgets) ? data.budgets : []; spends = Array.isArray(data?.spends) ? data.spends : [];
   coolUnread = Number(data?.coolUnread) || 0; guardianMsg = String(data?.guardianMsg || "");
   logs = Array.isArray(data?.logs) ? data.logs : [];
@@ -5796,7 +5797,7 @@ function renderHome(){ if(tab === "home") renderToday(); else if(areaOf(tab)) re
 const featOpen = (() => { try{ return JSON.parse(localStorage.getItem("featOpen") || "{}"); }catch{ return {}; } })();
 const FEAT_NAMES = { class:"우리 반 · 조·종례 · 제출물", subject:"시간표 · 수업 기록", admin:"학사일정 · 할 일 · 이번 주 일정" };
 // ---------- 예산 (학급·행정 탭): 공동체 → 세부 예산 → 쓴 내역 ----------
-let budgets = [], spends = [];
+let budgets = [], spends = [], board = [];
 const won = n => (Number(n) || 0).toLocaleString("ko-KR") + "원";
 const usedOf = (g, i) => spends.filter(s => s.group === g.id && (!i || s.item === i.id)).reduce((a, s) => a + (Number(s.amount) || 0), 0);
 const planOfG = g => (g.items || []).reduce((a, i) => a + (Number(i.amount) || 0), 0);
@@ -5908,6 +5909,42 @@ function adminTodos(){
   const d = el("details",{className:"admintodo",open:!!featOpen.admintodo}, el("summary",{}, "할 일", el("small",{className:"ncount"}, n ? String(n) : "")), renderTodos());
   d.ontoggle = () => { featOpen.admintodo = d.open; try{ localStorage.setItem("featOpen", JSON.stringify(featOpen)); }catch{} };
   return d;
+}
+// ---------- 학급 알림 게시판 (학급 탭): 학생 알림 앱 '게시판' 탭에 보이는 글·파일 ----------
+const BOARD_CATS = ["출결", "규정", "서식", "안내"];
+function renderBoard(a){
+  if(!window.fbCall || a.id !== "class") return null;
+  const rows = board.filter(p => !query || (p.title + " " + p.cat + " " + p.text + " " + p.files.map(f => f.name).join(" ")).toLowerCase().includes(query.toLowerCase()));
+  const d = el("details",{className:"featbox",open:!!featOpen.board},
+    el("summary",{}, "학급 알림 게시판", el("small",{}, board.length ? "학생 앱에 글 " + board.length + "개" : "학생 앱에 서류·규정 올리기")),
+    el("div",{className:"feat budgets"}, ...(rows.length ? rows.map(p => el("div",{className:"budcard"},
+        el("div",{className:"budhead"}, el("b",{}, p.title), el("small",{className:"hint"}, [p.cat, new Date(p.at).toLocaleDateString("ko-KR")].filter(Boolean).join(" · ")),
+          canWrite() ? navBtn("고치기", () => openBoard(p.id), p.title + " 고치기") : null),
+        p.text ? el("p",{className:"budmemo"}, p.text) : null,
+        p.files.length ? el("div",{className:"budfiles"}, ...p.files.map(f => el("a",{href:safeUrl(f.url),target:"_blank",rel:"noopener noreferrer"}, (f.fileId ? "📎 " : "") + f.name))) : null))
+      : [el("p",{className:"note"}, board.length ? "찾는 글이 없어요." : "아직 올린 글이 없어요. 출결 서류, 출결 규정, 징계 규정 같은 파일을 올리면 학생 앱 '게시판' 탭에서 미리 보고 내려받을 수 있어요.")]),
+      el("div",{className:"actions"}, canWrite() ? navBtn("+ 글·파일 올리기", () => openBoard(), "게시판에 글·파일 올리기") : null)));
+  d.ontoggle = () => { featOpen.board = d.open; try{ localStorage.setItem("featOpen", JSON.stringify(featOpen)); }catch{} };
+  return d;
+}
+function openBoard(id){
+  const p = board.find(x => x.id === id), err = el("div",{className:"err"});
+  const title = el("input",{className:"field",maxLength:100,value:p?.title || "",placeholder:"제목 (예: 출결 규정)","aria-label":"제목"});
+  const cats = el("datalist",{id:"boardCats"}, ...[...new Set([...BOARD_CATS, ...board.map(x => x.cat).filter(Boolean)])].map(c => el("option",{value:c})));
+  const cat = el("input",{className:"field",maxLength:20,value:p?.cat || "",placeholder:"분류 (예: 출결, 규정, 서식)","aria-label":"분류"}); cat.setAttribute("list", "boardCats");
+  const text = el("textarea",{rows:4,maxLength:2000,value:p?.text || "",placeholder:"설명 (안 써도 돼요)","aria-label":"설명"});
+  const att = attachBox(p?.files, true);
+  const run = async (b, busy, fn, done) => { const t = b.textContent, all = [...$("dayDlg").querySelectorAll(".dlgfoot button")]; all.forEach(x => x.disabled = true); b.textContent = busy; err.textContent = "";
+    try{ apply(await fn()); $("dayDlg").close(); renderHome(); say(done); }
+    catch(e){ err.textContent = e?.message || "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."; all.forEach(x => x.disabled = false); b.textContent = t; } };
+  const save = el("button",{className:"btn",type:"button"}, "저장");
+  save.onclick = () => { if(!title.value.trim()) return err.textContent = "제목을 적어 주세요.";
+    run(save, "저장하는 중…", () => call("saveBoard", { id:p?.id, title:title.value, cat:cat.value, text:text.value, files:att.files() }), "✓ 저장했어요. 1~2분 안에 학생 앱 게시판에 보여요."); };
+  const del = p ? navBtn("지우기", () => { if(!del.dataset.armed){ del.dataset.armed = "1"; del.textContent = "한 번 더 누르면 지워요"; return; }
+    run(del, "지우는 중…", () => call("deleteBoard", p.id), "게시판에서 지웠어요. 파일은 드라이브에 남아 있어요."); }, "지우기") : null;
+  modal(p ? "게시판 글 고치기" : "게시판에 올리기", title, cat, cats, text, att.node,
+    el("p",{className:"hint"}, "저장하면 여기 올린 파일은 주소를 아는 사람 누구나 볼 수 있게 공유돼요. 학생 이름이나 연락처가 든 파일은 올리지 마세요. 게시판에서 빼면 공유가 풀려요."),
+    err, el("div",{className:"actions"}, del, el("span",{className:"spacer"}), save));
 }
 function featBox(a, feat){
   const d = el("details",{className:"featbox",open:!!featOpen[a.id]},
@@ -6117,8 +6154,8 @@ function renderArea(){
     return el("section",{className:"group"}, el("h3",{}, c.name, el("small",{}, `${g.length}`)),
       ...(g.length ? [el("div",{className:"cards"}, ...g.map(it => card(it, color)))] : [el("div",{className:"empty"}, query ? "찾는 항목이 없어요" : "아직 비어 있어요")]));
   });
-  const feat = FEATURES[a.id] ? FEATURES[a.id]() : [], tdGroup = renderAreaTodos(a, color), bud = renderBudget(a);
-  $("view").replaceChildren(...(feat.length ? [featBox(a, feat)] : []), ...(bud ? [bud] : []), chips, ...(tdGroup ? [tdGroup] : []), ...groups);
+  const feat = FEATURES[a.id] ? FEATURES[a.id]() : [], tdGroup = renderAreaTodos(a, color), bud = renderBudget(a), brd = renderBoard(a);
+  $("view").replaceChildren(...(feat.length ? [featBox(a, feat)] : []), ...(brd ? [brd] : []), ...(bud ? [bud] : []), chips, ...(tdGroup ? [tdGroup] : []), ...groups);
 }
 
 // ---------- 설정 ----------

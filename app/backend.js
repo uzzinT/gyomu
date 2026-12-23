@@ -375,7 +375,7 @@
       notes: get("notes").filter(n => n.date >= t), checks: get("checks").filter(c => !c.closed),
       logs: get("logs").filter(l => l.date >= lt && (l.text || l.lesson > 0 || (l.files || []).length)),
       todos: get("todos").filter(x => !x.done || x.createdAt >= old),
-      budgets: get("budgets"), spends: get("spends"), coolUnread: coolUnreadCount(), guardianMsg: cfgGet("guardianMsg") || ""
+      budgets: get("budgets"), spends: get("spends"), coolUnread: coolUnreadCount(), guardianMsg: cfgGet("guardianMsg") || "", board: cfgGet("board") || []
     });
   }
   // 표에서 id 로 찾아 바꾸기
@@ -1303,7 +1303,7 @@
     const checks = chk.map(x => ({ id: x.id, title: x.title, due: x.due || "", closed: !!x.closed, memo: x.memo && x.memoShare !== false ? x.memo : "" }))
       .sort((a, b) => a.closed !== b.closed ? (a.closed ? 1 : -1) : a.closed ? (recent(chk.find(x => x.id === b.id)) > recent(chk.find(x => x.id === a.id)) ? 1 : -1) : (a.due || "9999") < (b.due || "9999") ? -1 : 1);
     const tt = cfgGet("classTT"), bells = Array.isArray(c.bells) ? c.bells.map(b => ({ s: String(b && b.s || ""), e: String(b && b.e || "") })) : [];
-    await publishDrive({ cls: c.homeroomClass || "", notes, events, checks, tt: tt && Array.isArray(tt.cells) ? { periods: Number(tt.periods) || tt.cells.length, cells: tt.cells } : null, bells, ui: cfgGet("noticeUi") || null }, chk, only);
+    await publishDrive({ cls: c.homeroomClass || "", notes, events, checks, tt: tt && Array.isArray(tt.cells) ? { periods: Number(tt.periods) || tt.cells.length, cells: tt.cells } : null, bells, board: cfgGet("board") || [], ui: cfgGet("noticeUi") || null }, chk, only);
     if (problems.length) console.warn("학생 계정을 만들지 못한 번호:", problems.join(", "));
     return problems;
   }
@@ -1393,7 +1393,25 @@
     if (targets.length && !sent) throw new Error("구글 알림 서버가 받지 않았어요 (" + why + ")"); // 이유를 선생님 화면에
     return sent;
   }
-  const PUB_FNS = new Set(["addNote", "updateNote", "deleteNote", "saveEvents", "addCheck", "updateCheck", "deleteCheck", "saveConfig", "saveClassTT", "saveStudentTT", "setStudentPasswords", "setNoticePassword", "sendStudentMessages", "deleteStudentMessage", "saveStudents", "importFromSheet", "importFromArchive", "restoreArchive", "archiveBefore"]);
+  // ---------- 학급 알림 게시판: 학생 앱 '게시판' 탭에 보이는 글과 파일 ----------
+  // 게시판 파일만 '링크가 있는 사람은 보기'로 공유 (학생 앱이 드라이브 미리보기·내려받기로 엶). 게시판에서 빼면 공유를 풂, 파일은 드라이브에 남음
+  const PERM = id => DRIVE + "/" + encodeURIComponent(id) + "/permissions";
+  const boardIds = list => new Set(list.flatMap(p => (p.files || []).map(f => f.fileId)).filter(Boolean));
+  async function boardPut(next) {
+    const had = boardIds(cfgGet("board") || []), now = boardIds(next);
+    for (const id of now) if (!had.has(id)) await G(PERM(id), { method: "POST", headers: JSONH, body: JSON.stringify({ role: "reader", type: "anyone" }) });
+    // 공유 풀기가 안 되면 글도 그대로 둠 (뺀 줄 알았는데 계속 열리는 일이 없게). 이미 지운 파일(404)은 넘어감
+    for (const id of had) if (!now.has(id)) { const r = await GX(PERM(id) + "/anyoneWithLink", { method: "DELETE" }); if (r.status !== 404) await okR(r); }
+    await cfgPut({ board: next }); return getAll();
+  }
+  API.saveBoard = async p => {
+    const list = cfgGet("board") || [], old = list.find(x => x.id === (p && p.id)), title = S(p && p.title, 100).trim(); if (!title) fail("제목을 적어 주세요.");
+    if (!old && list.length >= 100) fail("게시판 글은 100개까지 넣을 수 있어요.");
+    const row = { id: old ? old.id : uuid(), title, cat: S(p.cat, 20).trim(), text: S(p.text, 2000).trim(), files: cleanFiles(p.files), at: old ? old.at : Date.now() };
+    return boardPut(old ? list.map(x => x.id === old.id ? row : x) : [row, ...list]);
+  };
+  API.deleteBoard = async id => boardPut((cfgGet("board") || []).filter(x => x.id !== id));
+  const PUB_FNS = new Set(["saveBoard", "deleteBoard", "addNote", "updateNote", "deleteNote", "saveEvents", "addCheck", "updateCheck", "deleteCheck", "saveConfig", "saveClassTT", "saveStudentTT", "setStudentPasswords", "setNoticePassword", "sendStudentMessages", "deleteStudentMessage", "saveStudents", "importFromSheet", "importFromArchive", "restoreArchive", "archiveBefore"]);
   const sendMsg = API.sendStudentMessages;
   // 학생 앱 자료 고치기와 휴대폰 알림을 동시에 (기다리는 시간을 줄임)
   API.sendStudentMessages = async (nos, text, show = true) => { const r = await sendMsg(nos, text);
