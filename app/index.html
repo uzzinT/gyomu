@@ -1213,7 +1213,7 @@ body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt ta
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="backend.js?v=42d49209"></script>
+<script src="backend.js?v=b7761b43"></script>
 <style>
 #fbGate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--desk)}
 #fbGate .fbbox{background:var(--paper);border-radius:22px;padding:36px 32px;text-align:center;box-shadow:0 18px 40px -24px rgba(20,40,25,.35);max-width:340px}
@@ -1225,7 +1225,7 @@ body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt ta
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "8a5cd773ad";
+(() => { const MINE = "6ddff70a4b";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -1420,7 +1420,7 @@ function apply(data){
   dues = data?.dues && typeof data.dues === "object" ? data.dues : {};
   memoFiles = data?.memoFiles && typeof data.memoFiles === "object" ? data.memoFiles : {};
   evNotes = data?.evNotes && typeof data.evNotes === "object" ? data.evNotes : {};
-  board = Array.isArray(data?.board) ? data.board : [];
+  board = Array.isArray(data?.board) ? data.board : []; boardCats = Array.isArray(data?.boardCats) ? data.boardCats : [];
   budgets = Array.isArray(data?.budgets) ? data.budgets : []; spends = Array.isArray(data?.spends) ? data.spends : [];
   coolUnread = Number(data?.coolUnread) || 0; guardianMsg = String(data?.guardianMsg || "");
   logs = Array.isArray(data?.logs) ? data.logs : [];
@@ -5797,7 +5797,7 @@ function renderHome(){ if(tab === "home") renderToday(); else if(areaOf(tab)) re
 const featOpen = (() => { try{ return JSON.parse(localStorage.getItem("featOpen") || "{}"); }catch{ return {}; } })();
 const FEAT_NAMES = { class:"우리 반 · 조·종례 · 제출물", subject:"시간표 · 수업 기록", admin:"학사일정 · 할 일 · 이번 주 일정" };
 // ---------- 예산 (학급·행정 탭): 공동체 → 세부 예산 → 쓴 내역 ----------
-let budgets = [], spends = [], board = [];
+let budgets = [], spends = [], board = [], boardCats = [];
 const won = n => (Number(n) || 0).toLocaleString("ko-KR") + "원";
 const usedOf = (g, i) => spends.filter(s => s.group === g.id && (!i || s.item === i.id)).reduce((a, s) => a + (Number(s.amount) || 0), 0);
 const planOfG = g => (g.items || []).reduce((a, i) => a + (Number(i.amount) || 0), 0);
@@ -5911,14 +5911,14 @@ function adminTodos(){
   return d;
 }
 // ---------- 학급 알림 게시판 (학급 탭): 학생 알림 앱 '게시판' 탭에 보이는 글·파일 ----------
-const BOARD_CATS = ["출결", "규정", "서식", "안내"];
+const boardCatOf = v => boardCats.find(c => c.id === v || c.name === v); // 예전 글은 분류 이름이 그대로 적혀 있음
 function renderBoard(a){
   if(!window.fbCall || a.id !== "class") return null;
-  const rows = board.filter(p => !query || (p.title + " " + p.cat + " " + p.text + " " + p.files.map(f => f.name).join(" ")).toLowerCase().includes(query.toLowerCase()));
+  const rows = board.filter(p => !query || (p.title + " " + (boardCatOf(p.cat)?.name || "") + " " + p.text + " " + p.files.map(f => f.name).join(" ")).toLowerCase().includes(query.toLowerCase()));
   const d = el("details",{className:"featbox",open:!!featOpen.board},
     el("summary",{}, "학급 알림 게시판", el("small",{}, board.length ? "학생 앱에 글 " + board.length + "개" : "학생 앱에 서류·규정 올리기")),
     el("div",{className:"feat budgets"}, ...(rows.length ? rows.map(p => el("div",{className:"budcard"},
-        el("div",{className:"budhead"}, el("b",{}, p.title), el("small",{className:"hint"}, [p.cat, new Date(p.at).toLocaleDateString("ko-KR")].filter(Boolean).join(" · ")),
+        el("div",{className:"budhead"}, el("b",{}, p.title), el("small",{className:"hint"}, [boardCatOf(p.cat)?.name, new Date(p.at).toLocaleDateString("ko-KR")].filter(Boolean).join(" · ")),
           canWrite() ? navBtn("고치기", () => openBoard(p.id), p.title + " 고치기") : null),
         p.text ? el("p",{className:"budmemo"}, p.text) : null,
         p.files.length ? el("div",{className:"budfiles"}, ...p.files.map(f => el("a",{href:safeUrl(f.url),target:"_blank",rel:"noopener noreferrer"}, (f.fileId ? "📎 " : "") + f.name))) : null))
@@ -5930,8 +5930,15 @@ function renderBoard(a){
 function openBoard(id){
   const p = board.find(x => x.id === id), err = el("div",{className:"err"});
   const title = el("input",{className:"field",maxLength:100,value:p?.title || "",placeholder:"제목 (예: 출결 규정)","aria-label":"제목"});
-  const cats = el("datalist",{id:"boardCats"}, ...[...new Set([...BOARD_CATS, ...board.map(x => x.cat).filter(Boolean)])].map(c => el("option",{value:c})));
-  const cat = el("input",{className:"field",maxLength:20,value:p?.cat || "",placeholder:"분류 (예: 출결, 규정, 서식)","aria-label":"분류"}); cat.setAttribute("list", "boardCats");
+  const cat = el("select",{className:"field","aria-label":"분류"}); let picked = boardCatOf(p?.cat)?.id || "";
+  const fill = () => { cat.replaceChildren(el("option",{value:""}, "분류 없음"), ...boardCats.map(c => el("option",{value:c.id}, c.name)), el("option",{value:"__edit"}, "✎ 분류 추가·고치기…"));
+    if(!boardCats.some(c => c.id === picked)) picked = ""; cat.value = picked; };
+  fill();
+  cat.onchange = () => { if(cat.value !== "__edit"){ picked = cat.value; return; } cat.value = picked;
+    const had = new Set(boardCats.map(c => c.id));
+    openCats(() => boardCats, "boardCats", "게시판 분류", "학생 앱 게시판에서 글을 나눌 분류예요. 여기 순서대로 보여요. 분류를 지워도 그 글은 '분류 없음'으로 남아요.", c => board.filter(x => boardCatOf(x.cat)?.id === c.id).length, "게시판 분류를 저장했어요.",
+      () => { const d = $("dayDlg"), nw = boardCats.filter(c => !had.has(c.id)).pop(); if(nw) picked = nw.id; fill(); renderHome(); // 새로 더한 분류를 바로 고른 채로, 쓰던 창으로 돌아감 (쓰던 내용 그대로)
+        d.dataset.dirty = ""; d.querySelector(".backrow button").click(); d.dataset.dirty = "1"; }); };
   const text = el("textarea",{rows:4,maxLength:2000,value:p?.text || "",placeholder:"설명 (안 써도 돼요)","aria-label":"설명"});
   const att = attachBox(p?.files, true);
   const run = async (b, busy, fn, done) => { const t = b.textContent, all = [...$("dayDlg").querySelectorAll(".dlgfoot button")]; all.forEach(x => x.disabled = true); b.textContent = busy; err.textContent = "";
@@ -5942,7 +5949,7 @@ function openBoard(id){
     run(save, "저장하는 중…", () => call("saveBoard", { id:p?.id, title:title.value, cat:cat.value, text:text.value, files:att.files() }), "✓ 저장했어요. 1~2분 안에 학생 앱 게시판에 보여요."); };
   const del = p ? navBtn("지우기", () => { if(!del.dataset.armed){ del.dataset.armed = "1"; del.textContent = "한 번 더 누르면 지워요"; return; }
     run(del, "지우는 중…", () => call("deleteBoard", p.id), "게시판에서 지웠어요. 파일은 드라이브에 남아 있어요."); }, "지우기") : null;
-  modal(p ? "게시판 글 고치기" : "게시판에 올리기", title, cat, cats, text, att.node,
+  modal(p ? "게시판 글 고치기" : "게시판에 올리기", title, cat, text, att.node,
     el("p",{className:"hint"}, "저장하면 여기 올린 파일은 주소를 아는 사람 누구나 볼 수 있게 공유돼요. 학생 이름이나 연락처가 든 파일은 올리지 마세요. 게시판에서 빼면 공유가 풀려요."),
     err, el("div",{className:"actions"}, del, el("span",{className:"spacer"}), save));
 }
@@ -6074,7 +6081,7 @@ wrapUndo("deleteCheck", id => { const o = structuredClone(checks.find(c => c.id 
 // 시간표 칸 바꾸기·올리기
 { const f = saveTTNow; saveTTNow = (next, msg) => { if(!undoing){ const old = structuredClone(tt); pushUndo({ label:"시간표", run:() => f(old), redo:() => saveTTNow(next, msg) }); } return f(next, msg); }; }
 document.addEventListener("keydown", async e => {
-  const k = e.key.toLowerCase(), redo = k === "y" || (k === "z" && e.shiftKey);
+  const k = String(e.key || "").toLowerCase(), redo = k === "y" || (k === "z" && e.shiftKey);
   if(!(e.ctrlKey || e.metaKey) || e.altKey || (k !== "z" && k !== "y")) return;
   const a = document.activeElement;
   if(a && (a.isContentEditable || (/^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(checkbox|radio|button|file|date|time|number)$/.test(a.type)))) return; // 글 쓰는 칸 안에서는 글자 되돌리기
@@ -6284,7 +6291,7 @@ function checkDraft(d){
   return problems;
 }
 async function saveSettings(btn, err){
-  const d = { ...structuredClone(draft), evCats:config.evCats, todoCats:config.todoCats, subjGroups:config.subjGroups, cool:config.cool, bells:config.bells, offWork:config.offWork, onWork:config.onWork, planRange:config.planRange, planDays:config.planDays }, problems = checkDraft(d); // 일정 분류·수업 시간은 설정 화면 밖에서 바뀜
+  const d = { ...structuredClone(draft), evCats:config.evCats, todoCats:config.todoCats, boardCats:config.boardCats, subjGroups:config.subjGroups, cool:config.cool, bells:config.bells, offWork:config.offWork, onWork:config.onWork, planRange:config.planRange, planDays:config.planDays }, problems = checkDraft(d); // 일정 분류·수업 시간은 설정 화면 밖에서 바뀜
   if(problems.length) return err.textContent = problems.join("\n");
   btn.disabled = true; err.textContent = "";
   try{ const data = await call("saveConfig", d); draft = null; apply(data); $("status").textContent = "설정을 저장했어요."; }

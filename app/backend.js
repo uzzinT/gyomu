@@ -357,6 +357,11 @@
   const ATT_STATUS = ["", "결석", "지각", "조퇴", "결과", "기타"];
 
   // ---------- 읽기 ----------
+  // 게시판 분류: 선생님이 정한 것 (없으면 기본 네 가지). 글에는 분류 id 를 적음 (예전 글은 이름이 그대로 적혀 있음)
+  const boardCats = () => (cfgGet("config") || {}).boardCats || [["att", "출결", "green"], ["rule", "규정", "navy"], ["form", "서식", "ochre"], ["info", "안내", "slate"]].map(([id, name, color]) => ({ id, name, color }));
+  // 학생 앱에는 분류 이름으로, 정한 분류 순서대로 (지운 분류의 글은 분류 없이 맨 뒤)
+  const boardPub = () => { const cs = boardCats(), at = v => { const i = cs.findIndex(c => c.id === v || c.name === v); return i < 0 ? 99 : i; };
+    return (cfgGet("board") || []).slice().sort((a, b) => at(a.cat) - at(b.cat)).map(p => ({ ...p, cat: (cs[at(p.cat)] || {}).name || "" })); };
   function getAll() {
     const t = daysAgo(60), lt = daysAgo(400), old = Date.now() - 60 * 864e5;
     const memos = {}, dues = {}, memoFiles = {};
@@ -375,7 +380,7 @@
       notes: get("notes").filter(n => n.date >= t), checks: get("checks").filter(c => !c.closed),
       logs: get("logs").filter(l => l.date >= lt && (l.text || l.lesson > 0 || (l.files || []).length)),
       todos: get("todos").filter(x => !x.done || x.createdAt >= old),
-      budgets: get("budgets"), spends: get("spends"), coolUnread: coolUnreadCount(), guardianMsg: cfgGet("guardianMsg") || "", board: cfgGet("board") || []
+      budgets: get("budgets"), spends: get("spends"), coolUnread: coolUnreadCount(), guardianMsg: cfgGet("guardianMsg") || "", board: cfgGet("board") || [], boardCats: boardCats()
     });
   }
   // 표에서 id 로 찾아 바꾸기
@@ -407,7 +412,7 @@
       const seen = {}, carry = {};
       Object.keys(cfg.carry || {}).forEach(k => { if (TERM_RE.test(k) && Array.isArray(cfg.carry[k])) carry[k] = cfg.carry[k].filter(x => AREA_IDS.indexOf(x) >= 0); });
       const clean = { term: termOf(cfg.term), carry, homeroom: cfg.homeroom !== false, homeroomClass: S(cfg.homeroomClass, 10).trim(), sources: cleanSources(cfg.sources), attend: cfg.attend && typeof cfg.attend === "object" ? { url: SHEET_URL_RE.test(String(cfg.attend.url || "")) ? String(cfg.attend.url) : "", pos: Math.max(0, Math.min(9, Math.floor(Number(cfg.attend.pos)) || 0)), on: cfg.attend.on !== false, posSet: cfg.attend.posSet === true, name: S(cfg.attend.name, 12).trim(), msg_today: S(cfg.attend.msg_today, 300), msg_alert: S(cfg.attend.msg_alert, 300) } : undefined,
-        evCats: cleanEvCats(cfg.evCats), todoCats: cleanEvCats(cfg.todoCats),
+        evCats: cleanEvCats(cfg.evCats), todoCats: cleanEvCats(cfg.todoCats), boardCats: cleanEvCats(cfg.boardCats),
         cool: cfg.cool && typeof cfg.cool === "object" ? { auto: cfg.cool.auto !== false, noDue: cfg.cool.noDue !== false, tcat: S(cfg.cool.tcat, 40) } : undefined, bells: cleanBells(cfg.bells), offWork: T.test(String(cfg.offWork)) ? cfg.offWork : undefined, onWork: T.test(String(cfg.onWork)) ? cfg.onWork : undefined,
         planRange: cfg.planRange && DATE_RE.test(String(cfg.planRange.s)) && DATE_RE.test(String(cfg.planRange.e)) ? { s: cfg.planRange.s, e: cfg.planRange.e } : undefined,
         planDays: cleanPlanDays(cfg.planDays),
@@ -1303,7 +1308,7 @@
     const checks = chk.map(x => ({ id: x.id, title: x.title, due: x.due || "", closed: !!x.closed, memo: x.memo && x.memoShare !== false ? x.memo : "" }))
       .sort((a, b) => a.closed !== b.closed ? (a.closed ? 1 : -1) : a.closed ? (recent(chk.find(x => x.id === b.id)) > recent(chk.find(x => x.id === a.id)) ? 1 : -1) : (a.due || "9999") < (b.due || "9999") ? -1 : 1);
     const tt = cfgGet("classTT"), bells = Array.isArray(c.bells) ? c.bells.map(b => ({ s: String(b && b.s || ""), e: String(b && b.e || "") })) : [];
-    await publishDrive({ cls: c.homeroomClass || "", notes, events, checks, tt: tt && Array.isArray(tt.cells) ? { periods: Number(tt.periods) || tt.cells.length, cells: tt.cells } : null, bells, board: cfgGet("board") || [], ui: cfgGet("noticeUi") || null }, chk, only);
+    await publishDrive({ cls: c.homeroomClass || "", notes, events, checks, tt: tt && Array.isArray(tt.cells) ? { periods: Number(tt.periods) || tt.cells.length, cells: tt.cells } : null, bells, board: boardPub(), ui: cfgGet("noticeUi") || null }, chk, only);
     if (problems.length) console.warn("학생 계정을 만들지 못한 번호:", problems.join(", "));
     return problems;
   }
@@ -1407,7 +1412,7 @@
   API.saveBoard = async p => {
     const list = cfgGet("board") || [], old = list.find(x => x.id === (p && p.id)), title = S(p && p.title, 100).trim(); if (!title) fail("제목을 적어 주세요.");
     if (!old && list.length >= 100) fail("게시판 글은 100개까지 넣을 수 있어요.");
-    const row = { id: old ? old.id : uuid(), title, cat: S(p.cat, 20).trim(), text: S(p.text, 2000).trim(), files: cleanFiles(p.files), at: old ? old.at : Date.now() };
+    const row = { id: old ? old.id : uuid(), title, cat: S(p.cat, 40).trim(), text: S(p.text, 2000).trim(), files: cleanFiles(p.files), at: old ? old.at : Date.now() };
     return boardPut(old ? list.map(x => x.id === old.id ? row : x) : [row, ...list]);
   };
   API.deleteBoard = async id => boardPut((cfgGet("board") || []).filter(x => x.id !== id));
