@@ -1139,7 +1139,7 @@ nav .tabback:hover{background:rgba(255,255,255,.12);color:#fff}
 }
 @media (min-width:1000px) and (max-width:1150px) and (min-height:620px){body.onhome .home4{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}}
 /* 시간표 날짜 머리: 요일·날짜·표시(금 시간표·시험)까지 들어가는 높이로 늘 같게, 표시가 없으면 가운데 */
-body .tt thead th{vertical-align:middle}.tt thead th small{white-space:nowrap;line-height:1.2}.tt thead th.offday small{color:var(--danger)}.tt .ttswap{color:var(--danger);font-size:.8em;margin-left:1px}
+body .tt thead th{vertical-align:middle}.tt thead th small{white-space:nowrap;line-height:1.2}.tt thead th.offday small{color:var(--danger)}.ttswap{color:var(--danger);font-size:.8em;margin-left:1px}
 .tt td.ttex{position:relative}.tt td.ttex .exodd{position:absolute;top:0;right:3px;color:var(--danger);font-weight:800;font-size:.75rem}
 /* 시험 주: 교시 줄을 높게 (과목이 여러 개라도 보이게) */
 body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt table.exweek tbody th,body.onhome .tt table.exweek tbody td,body.onhome .home4 .col:nth-child(2)>.tt table.exweek tbody th,body.onhome .home4 .col:nth-child(2)>.tt table.exweek tbody td{height:var(--exh,64px)!important}
@@ -1225,7 +1225,7 @@ body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt ta
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "2a1fa23944";
+(() => { const MINE = "589fbf1889";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -2214,7 +2214,7 @@ let classOv = {}, classWeek = 0;
 const wdOf = k => parseYmd(k).getDay() - 1;
 const TTSRC = {
   my: { ov:() => tt.overrides, periods:() => tt.periods, base:(k, i) => cellsFor(k)[i]?.[colOf(k)] || "", show:v => splitCell(v).filter(Boolean).join(" · "), save:ov => saveTTNow({ ...tt, overrides:ov }) },
-  cls: { ov:() => classOv, periods:() => classGrid()?.cells.length || 7, base:(k, i) => classGrid()?.cells[i]?.[wdOf(k)] || "", show:v => String(v || "").split("\n").filter(Boolean).join(" · "), save:ov => store.saveClassOv(ov) },
+  cls: { ov:() => classOv, periods:() => classGrid()?.cells.length || 7, base:(k, i) => classGrid()?.cells[i]?.[colOf(k)] || "", show:v => String(v || "").split("\n").filter(Boolean).join(" · "), save:ov => store.saveClassOv(ov) },
 };
 const slotVal = (src, k, i) => { const o = TTSRC[src].ov()[k]; return o && o[i] !== undefined ? o[i] : TTSRC[src].base(k, i); };
 const kindOf = (src, k, i) => { const [t = "", a = "", b = ""] = String(TTSRC[src].ov()[k]?.["k" + i] || "").split("|"); return t ? { t, d:t === "교체" ? a : "", p:b === "" ? -1 : Number(b), who:t === "보강" ? a : "", why:t === "삭제" ? a : "" } : null; };
@@ -5075,7 +5075,7 @@ function renderClassTT(){
 function classWeekTable(cells, edit){
   const dates = weekDates(classWeek), today = ymd(new Date()), M = classWeek === 0 ? ttMark() : null;
   return el("div",{className:"tt-wrap"}, el("table",{className:"plan tgrid"},
-    el("thead",{}, el("tr",{}, el("th",{}, "교시"), ...dates.map((d, j) => el("th",{className:ymd(d) === today ? "on" : ""}, DAYS[j], el("small",{}, " " + (d.getMonth() + 1) + "/" + d.getDate()))))),
+    el("thead",{}, el("tr",{}, el("th",{}, "교시"), ...dates.map((d, j) => el("th",{className:ymd(d) === today ? "on" : "",title:colOf(ymd(d)) !== j ? DAYS[colOf(ymd(d))] + "요일 시간표" : ""}, DAYS[j], colOf(ymd(d)) !== j ? el("span",{className:"ttswap"}, "→" + DAYS[colOf(ymd(d))]) : null, el("small",{}, " " + (d.getMonth() + 1) + "/" + d.getDate()))))),
     el("tbody",{}, ...cells.map((r, p) => el("tr",{}, el("th",{}, String(p + 1)), ...dates.map((d, j) => {
       const k = ymd(d), q = kindOf("cls", k, p), td = el("td",{className:(markCls(M, p, j) + (q ? q.t === "보강" ? " cover" : " swap" : "")).trim()}, cellView(slotVal("cls", k, p)));
       if(q){ td.title = kindText(q); td.append(el("span",{className:"ttkind","aria-label":q.t}, q.t === "보강" ? "+" : q.t === "삭제" ? "✕" : "⇄")); }
