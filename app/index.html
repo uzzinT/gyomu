@@ -1225,7 +1225,7 @@ body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt ta
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "c638110850";
+(() => { const MINE = "3e06d04c9c";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -2346,11 +2346,12 @@ function renderTT(){
       catch(e){ $("status").textContent = e?.message || "시간표 파일을 읽지 못했어요."; }
     };
     tools.append(file);
+    const dropRow = r => { r.dropTo = () => { $("dayDlg").close(); return file; }; return r; };
     btn("설정", () => modal("시간표 설정",
       el("div",{className:"setup-row"}, el("div",{className:"setup-label"}, el("b",{}, "수업 시간"), el("span",{className:"hint"}, "교시마다 시작·끝 시간")), el("div",{className:"tt-tools"}, navBtn("수업 시간", () => openBells(), "교시별 수업 시간 바꾸기"))),
       el("div",{className:"setup-row"}, el("div",{className:"setup-label"}, el("b",{}, "시험 시간표"), el("span",{className:"hint"}, "시험 날은 수업 시간표 대신 나와요 (시험 날 칸을 눌러도 돼요)")), el("div",{className:"tt-tools"}, navBtn("시험", () => openExams(), "시험 시간표 넣기·고치기"))),
-      el("div",{className:"setup-row"}, el("div",{className:"setup-label"}, el("b",{}, "기본 시간표"), el("span",{className:"hint"}, "엑셀·CSV를 올리면 매주 기본 시간표가 돼요")),
-        el("div",{className:"tt-tools"}, navBtn("올리기", () => { $("dayDlg").close(); file.click(); }, "시간표 엑셀 올리기"), templateBtn("시간표 양식.xlsx")))), {title:"수업 시간 · 시험 시간표 · 시간표 올리기 · 양식"});
+      dropRow(el("div",{className:"setup-row"}, el("div",{className:"setup-label"}, el("b",{}, "기본 시간표"), el("span",{className:"hint"}, "엑셀·CSV를 올리거나 여기로 끌어다 놓으면 매주 기본 시간표가 돼요")),
+        el("div",{className:"tt-tools"}, navBtn("올리기", () => { $("dayDlg").close(); file.click(); }, "시간표 엑셀 올리기"), templateBtn("시간표 양식.xlsx"))))), {title:"수업 시간 · 시험 시간표 · 시간표 올리기 · 양식"});
   }
   return el("section",{className:"tt"},
     el("div",{className:"tt-head"}, el("h2",{}, "시간표", curTerm() ? el("small",{className:"ttterm" + (past ? " past" : "")}, " " + wkTerm.slice(-1) + "학기" + (past ? " (지난 학기)" : "")) : ""), tools),
@@ -2455,10 +2456,11 @@ const say = msg => { const s = $("status"); s.dataset.empty = ""; s.hidden = fal
 }
 // 끌어다 놓기: 파일을 놓은 곳에서 가장 가까운 파일 올리기 칸을 찾아 그 칸으로 올림 (버튼 눌러 고른 것과 같음)
 // 상자(창·패널) 밖으로는 찾지 않음: 엉뚱한 곳에 놓아 시간표가 올라가는 일 막기
+// 파일 칸이 그 자리에 없으면 dropTo(파일들) 가 올릴 칸을 알려 줌 (놓을 때만 부름)
 const fileInputNear = node => {
   const start = node instanceof Element ? node : node?.parentElement, box = start?.closest("dialog,section,.panel,.featbox,.setup-row");
   if(!box) return null;
-  for(let e = start; e; e = e === box ? null : e.parentElement){ const f = e.querySelector('input[type="file"]:not([disabled])'); if(f) return [e, f]; }
+  for(let e = start; e; e = e === box ? null : e.parentElement){ if(e.dropTo) return [e, null]; const f = e.querySelector('input[type="file"]:not([disabled])'); if(f) return [e, f]; }
   return null; };
 const acceptOk = (inp, f) => { const a = (inp.accept || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
   return !a.length || a.some(x => x.startsWith(".") ? f.name.toLowerCase().endsWith(x) : x.endsWith("/*") ? f.type.startsWith(x.slice(0, -1)) : f.type === x); };
@@ -2475,11 +2477,13 @@ document.addEventListener("drop", e => {
   if(![...(e.dataTransfer?.types || [])].includes("Files")) return;
   e.preventDefault(); dropMark(null);
   const hit = canWrite() && fileInputNear(e.target); if(!hit) return say("여기에는 파일을 올릴 수 없어요. 파일 올리기 버튼이 있는 칸에 놓아 주세요.");
-  const inp = hit[1], all = [...e.dataTransfer.files], ok = all.filter(f => acceptOk(inp, f)).slice(0, inp.multiple ? 50 : 1);
+  const all = [...e.dataTransfer.files]; if(!all.length) return;
+  const inp = hit[1] || hit[0].dropTo(all); if(!inp) return say("여기에는 파일을 올릴 수 없어요. 파일 올리기 버튼이 있는 칸에 놓아 주세요.");
+  const ok = all.filter(f => acceptOk(inp, f)).slice(0, inp.multiple ? 50 : 1);
   if(!ok.length) return say("이 칸에 올릴 수 없는 파일이에요.");
   const dt = new DataTransfer(); ok.forEach(f => dt.items.add(f));
   inp.files = dt.files; inp.dispatchEvent(new Event("change", { bubbles:true }));
-  if(ok.length < all.length) say("올릴 수 없는 파일 " + (all.length - ok.length) + "개는 뺐어요.");
+  if(ok.length < all.length) say(inp.multiple ? "올릴 수 없는 파일 " + (all.length - ok.length) + "개는 뺐어요." : "이 칸은 한 번에 하나만 올릴 수 있어서 '" + ok[0].name + "'만 넣었어요.");
 });
 function renderNotes(){
   const day = addDays(new Date(), noteDay), key = ymd(day), edit = canWrite();
@@ -4394,7 +4398,7 @@ function openCurric(sel = curricSel){
   search.oninput = draw; draw();
   const groups = curGroups(names).map(([g, l]) => el("div",{className:"curgrp"}, el("b",{}, g), el("div",{}, ...l.map(n => chip(n, n)))));
   modal("개정 교육과정", el("div",{className:"curbox"},
-    el("div",{className:"actions curtools"}, chip("과목 구조", ""), canWrite() ? navBtn("＋ 성취기준 넣기", () => editCurric(""), "과목 성취기준 붙여 넣기") : null, canWrite() ? navBtn("📄 파일로 넣기", () => importCurric(), "교육과정 PDF에서 성취기준을 골라 정리해 넣기") : null),
+    el("div",{className:"actions curtools"}, canWrite() ? curricInput() : null, chip("과목 구조", ""), canWrite() ? navBtn("＋ 성취기준 넣기", () => editCurric(""), "과목 성취기준 붙여 넣기") : null, canWrite() ? navBtn("📄 파일로 넣기", e => e.target.closest(".curtools").querySelector('input[type="file"]').click(), "교육과정 PDF에서 성취기준을 골라 정리해 넣기") : null),
     groups.length ? el("div",{className:"curgrps"}, ...groups) : null, search, body));
 }
 // 교육과정 문서(PDF·TXT)에서 과목별 성취기준 + 해설을 뽑아 정리. 코드 앞부분(12생과)이 과목, 가운데 두 자리가 영역
@@ -4446,10 +4450,10 @@ async function pdfLines(f){
   }
   return out;
 }
-function importCurric(){
-  const inp = el("input",{type:"file",accept:".pdf,.txt"});
+function curricInput(){
+  const inp = el("input",{type:"file",accept:".pdf,.txt",hidden:true});
   inp.onchange = async () => {
-    const f = inp.files[0]; if(!f) return;
+    const f = inp.files[0]; inp.value = ""; if(!f) return;
     let subs;
     try{ subs = stdFromLines(/\.pdf$/i.test(f.name) ? await pdfLines(f) : (await f.text()).split(/\r?\n/)).filter(x => x.n); }
     catch(e){ return say("파일을 읽지 못했어요. PDF나 TXT로 올려 주세요."); }
@@ -4470,7 +4474,7 @@ function importCurric(){
     modal("성취기준 파일 정리", el("p",{className:"hint"}, f.name + " 에서 찾은 과목이에요. 넣을 과목을 고르세요. 영역별로 나누고 성취기준 해설도 함께 넣어요."),
       el("div",{className:"curpick"}, ...boxes.map(b => b.row)), el("div",{className:"actions"}, el("span",{className:"spacer"}), save));
   };
-  inp.click();
+  return inp;
 }
 function editCurric(name){
   const nm = el("input",{className:"field",value:name,maxLength:30,placeholder:"과목 이름 (예: 생명과학)","aria-label":"과목 이름"});
@@ -4806,7 +4810,7 @@ function renderClassSetup(){
     ...(edit ? [["명단 설정", "반과 학생 명단, 엑셀·시트에서 넣기", openStudents]] : []),
     ...(edit && students.length ? [["사진 올리기", "여러 장 한꺼번에 · 파일 이름에 학번(30301)이나 이름", () => file.click()]] : [])];
   if(opts.length) parts[0].append(el("div",{className:"tt-tools"}, navBtn("설정", () => modal("우리 반 설정", ...opts.map(([n, h, fn]) =>
-    el("div",{className:"setup-row"}, el("div",{className:"setup-label"}, el("b",{}, n), el("span",{className:"hint"}, h)), el("div",{className:"tt-tools"}, navBtn(n, () => { $("dayDlg").close(); fn(); }, n))))), "명단 보기 · 명단 설정 · 사진 올리기")));
+    el("div",{className:"setup-row",...(n === "사진 올리기" ? { dropTo:() => { $("dayDlg").close(); return file; } } : {})}, el("div",{className:"setup-label"}, el("b",{}, n), el("span",{className:"hint"}, h)), el("div",{className:"tt-tools"}, navBtn(n, () => { $("dayDlg").close(); fn(); }, n))))), "명단 보기 · 명단 설정 · 사진 올리기")));
   parts.push(file);
   if(students.length) parts.push(el("div",{className:"kids" + (showPhotos ? " pics" : "")}, ...students.map(s => {
     const b = el("button",{type:"button",className:s.photo ? "ph" : "",title:hakbun(s) + " " + s.name + (s.photo ? " · 누르면 사진이 크게 보여요" : "")}, el("b",{}, hakbun(s)), el("span",{}, s.name));
@@ -6167,7 +6171,7 @@ function renderArea(){
   }));
   const groups = cats.filter(c => !cat || c.id === cat).map(c => {
     const g = inCat(c).sort((x,y) => x.title.localeCompare(y.title,"ko"));
-    return el("section",{className:"group"}, el("h3",{}, c.name, el("small",{}, `${g.length}`)),
+    return el("section",{className:"group",dropTo:fs => { if(viewTerm) return null; openForm(); if(c.id !== "__none") fillCats(a.id, c.id); return $("dlg").dropTo(fs); }}, el("h3",{}, c.name, el("small",{}, `${g.length}`)),
       ...(g.length ? [el("div",{className:"cards"}, ...g.map(it => card(it, color)))] : [el("div",{className:"empty"}, query ? "찾는 항목이 없어요" : "아직 비어 있어요")]));
   });
   const feat = FEATURES[a.id] ? FEATURES[a.id]() : [], tdGroup = renderAreaTodos(a, color), bud = renderBudget(a), brd = renderBoard(a);
@@ -6343,6 +6347,7 @@ function setKind(k){
 }
 $("kindSeg").onclick = e => { const k = e.target.dataset?.k; if(k && !editing) setKind(k); };
 function fillCats(areaId, sel){ $("fCat").replaceChildren(...areaOf(areaId).cats.map(c => el("option",{value:c.id,selected:c.id===sel},c.name))); }
+$("form").dropTo = $("dlg").dropTo = fs => { if(editing) return null; const many = fs.length > 1 || kind === "many"; setKind(many ? "many" : "file"); return $(many ? "mFiles" : "fFile"); };
 $("fArea").onchange = () => fillCats($("fArea").value);
 function openForm(it){
   editing = it || null;
