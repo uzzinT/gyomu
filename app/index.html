@@ -1225,7 +1225,7 @@ body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt ta
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "3e06d04c9c";
+(() => { const MINE = "2a1fa23944";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -2300,7 +2300,7 @@ function renderTT(){
     const td = el("td",{className:"ttoff" + (o.cut !== undefined ? " cutday" : "") + (key === today ? " on" : ""),rowSpan:nR},
       el("b",{}, o.why), o.exams.length ? el("ol",{className:"ttexam"}, ...o.exams.map(x => el("li",{}, exTxt(x)))) : null);
     if(o.cut === undefined) return exClick(td, key);
-    if(canWrite()){ td.tabIndex = 0; td.title = o.why + " · 눌러서 수업 되살리기"; td.onclick = () => openSlot(key, o.cut, cellsFor(key)[o.cut][colOf(key)]); td.onkeydown = e => { if(e.key === "Enter") td.onclick(); }; }
+    if(canWrite()){ td.tabIndex = 0; td.title = o.why + " · 눌러서 수업 되살리기"; td.onclick = () => openSlot(key, o.cut); td.onkeydown = e => { if(e.key === "Enter") td.onclick(); }; }
     return td; };
   const rows = exAll ? Array.from({length:nR}, (_, i) => el("tr",{}, el("th",{className:"per"}, (i + 1) + "교시", exTime(i) ? el("small",{}, exTime(i)) : null), ...dates.map(d => offCell(ymd(d), offs[dates.indexOf(d)], i))))
     : wkCells.map((r, i) => el("tr",{}, el("th",{className:"per"}, (i + 1) + "교시", el("small",{}, B[i].s, el("span",{className:"te"}, "~" + B[i].e))), ...dates.map((d, j) => {
@@ -2325,7 +2325,7 @@ function renderTT(){
       }
       if(edit){
         td.tabIndex = 0; if(!kq) td.title = "누르면 이날 수업을 기록하거나 교체·보강할 수 있어요";
-        td.onclick = () => openSlot(key, i, r[cols[j]]);
+        td.onclick = () => openSlot(key, i);
         td.onkeydown = e => { if(e.key === "Enter") td.onclick(); };
       }
     }
@@ -3369,7 +3369,7 @@ function prevLine(){
   const open = el("button",{type:"button",className:"prevopen",title:"눌러서 크게 보기 (진도·특이사항 적기)","aria-label":"이전 수업 " + cls + " 수업 기록 열기"},
     el("span",{className:"pk"}, "이전 수업 · " + cls + " · " + (p.i + 1) + "교시"),
     el("span",{className:"pl"}, no ? el("b",{}, no + "차시") : el("b",{}, "차시 없음"), what ? " " + what : ""));
-  open.onclick = () => openSlot(p.k, p.i, tt.cells[p.i]?.[p.j] || "");
+  open.onclick = () => openSlot(p.k, p.i);
   const cb = el("input",{type:"checkbox",checked:!!lg?.done,disabled:!canWrite() || !no});
   const chip = el("label",{className:"pchip"}, cb, el("span",{}, "수업 했어요"));
   const box = el("div",{className:"prevcls" + (lg?.done ? " done" : "")}, open, chip);
@@ -3406,7 +3406,7 @@ function renderNow(){
   // 수업 중이면 그 수업, 아니면 다음 수업 하나만
   const v = slotOn(n.k, n.i, n.j), [cls, room] = splitCell(v), m = cls.match(/^(\d+\s*-\s*\d+)\s+(.+)$/);
   const plan = planOf(cls), next = nextLesson(cls), last = logs.filter(l => l.cls === cls && l.date < n.k).sort((a, b) => b.date.localeCompare(a.date))[0];
-  head.append(el("div",{className:"tt-tools"}, navBtn("수업 기록", () => openSlot(n.k, n.i, tt.cells[n.i]?.[n.j] || ""), (n.i + 1) + "교시 수업 기록")));
+  head.append(el("div",{className:"tt-tools"}, navBtn("수업 기록", () => openSlot(n.k, n.i), (n.i + 1) + "교시 수업 기록")));
   return el("section",{className:"panel now" + (n.now ? "" : " later"),id:"nowPanel"}, ...[
     prevLine(), head, free,
     el("div",{className:"when"}, n.now ? el("b",{}, "수업 중 ") : el("b",{}, "다음 수업 · " + (n.left > 0 ? n.left + "분 뒤 " : "곧 ")), (n.i + 1) + "교시 · " + n.b.s + "~" + n.b.e),
@@ -3477,7 +3477,9 @@ setTimeout(() => { const n = nowSlot(new Date(2026, 9, 31)); console.assert(n ==
 // 수업 기록 한 줄: "3차시 진도표 내용 · 내가 적은 글" (글을 안 적어도 차시 내용은 보임)
 const logDesc = l => { const n = Number(l.lesson), p = n ? planOf(l.cls)[n - 1] || "" : ""; return [n ? n + "차시" + (p ? " " + p : "") : "", l.text || ""].filter(Boolean).join(" · "); };
 const logOf = (k, i) => logs.find(l => l.date === k && Number(l.period) === i);
-function openSlot(key, i, base){
+// 기본 수업은 여기서 찾음: 요일을 바꾼 날(수→금)·지난 학기까지 시간표 칸과 같게
+function openSlot(key, i){
+  const base = cellsFor(key)[i]?.[colOf(key)] || "";
   const d = parseYmd(key), ov = tt.overrides[key]?.[i], cur = ov !== undefined ? ov : base, lg = logOf(key, i), edit = canWrite();
   const [curClass, curRoom] = splitCell(cur);
   const cls = el("input",{className:"field",id:"slotClass",maxLength:30,value:curClass,readOnly:!edit,placeholder:"예: 2-3 국어"});
@@ -3510,14 +3512,14 @@ function openSlot(key, i, base){
   const dayBtn = !dayPs.length ? null : allCut ? navBtn("이날 수업 모두 되살리기", async () => { await ttChange("my", dayPs.map(p => [key, p, null])); $("dayDlg").close(); say("이날 수업을 되살렸어요."); }, "이날 뺀 수업 모두 되살리기")
     : navBtn("이날 수업 모두 빼기", async () => { const why = prompt(dayLabel(d) + " 수업 " + dayPs.length + "개를 모두 빼요. (교체·보강한 칸도 빠져요)\n이날 일정 이름을 적어 주세요. 예: 방학식, 체험학습, 출장 (비워도 돼요)", ""); if(why === null) return; await ttChange("my", dayPs.map(p => [key, p, "", "삭제|" + why.replace(/\|/g, " ").trim().slice(0, 30)])); $("dayDlg").close(); say("✓ " + dayLabel(d) + " 수업을 모두 뺐어요."); }, "이날 수업 모두 빼기 (방학식 등)");
   const kids = [
-    edit ? el("div",{className:"tt-tools"}, navBtn("⇄ 교체 · 보강", () => openChange("my", key, i, () => openSlot(key, i, base)), "다른 날 수업과 교체하거나 보강 넣기"), cutBtn, dayBtn, kq ? el("span",{className:"hint"}, kindText(kq)) : "") : null,
+    edit ? el("div",{className:"tt-tools"}, navBtn("⇄ 교체 · 보강", () => openChange("my", key, i, () => openSlot(key, i)), "다른 날 수업과 교체하거나 보강 넣기"), cutBtn, dayBtn, kq ? el("span",{className:"hint"}, kindText(kq)) : "") : null,
     el("div",{className:"two"}, el("label",{className:"memo-label"}, "이날 수업", cls), el("label",{className:"memo-label"}, "교실", room)),
     el("span",{className:"hint"}, "바꾸면 이날만 바뀌어요 (수업 교체). 기본: " + (splitCell(base).filter(Boolean).join(" · ") || "없음")),
     rosterRow(curClass),
     el("label",{className:"memo-label"}, "수업 기록 (진도·특이사항)", note),
     el("div",{className:"two lessonrow"}, el("label",{className:"memo-label"}, "진도표 차시", lessonSel), el("label",{className:"inline"}, doneCb, " 이 차시 내용을 했어요")),
     lessonInfo,
-    ...(edit && /\d+\s*-\s*\d+/.test(curClass) ? [el("div",{className:"tt-tools"}, navBtn("진도표 쓰기", () => openPlan(curClass, true, () => openSlot(key, i, base)), curClass + " 진도표 계획 입력"))] : []),
+    ...(edit && /\d+\s*-\s*\d+/.test(curClass) ? [el("div",{className:"tt-tools"}, navBtn("진도표 쓰기", () => openPlan(curClass, true, () => openSlot(key, i)), curClass + " 진도표 계획 입력"))] : []),
     att.node,
     recent.length ? el("div",{className:"recent"}, el("h3",{}, curClass + " 최근 기록"), el("ul",{}, ...recent.map(l => el("li",{}, el("span",{className:"d"}, dayLabel(parseYmd(l.date)) + " " + (Number(l.period) + 1) + "교시"), " " + logDesc(l))))) : null,
     err,
@@ -4323,7 +4325,7 @@ function openClassHub(cls){
   const mine = logs.filter(l => l.cls === cls).sort((a, b) => b.date.localeCompare(a.date) || Number(b.period) - Number(a.period));
   const files = mine.flatMap(l => (l.files || []).map(f => ({ ...f, date:l.date })));
   const hub = () => openClassHub(cls);
-  const open = l => withBack(hub, () => { const j = parseYmd(l.date).getDay() - 1; openSlot(l.date, Number(l.period), tt.cells[Number(l.period)]?.[j] || ""); })();
+  const open = l => withBack(hub, () => openSlot(l.date, Number(l.period)))();
   // 진도표 · 명렬표 · 명렬표 바꾸기를 한 줄에. 명렬표 버튼들도 누르면 다음 창에 '← 이전'
   const ros = rosterRow(cls), rosBtns = ros ? [...ros.children] : [];
   rosBtns.forEach(b => b.addEventListener("click", () => { backTo = { fn:hub, at:Date.now() }; }, true));
