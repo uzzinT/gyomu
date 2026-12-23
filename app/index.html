@@ -1225,7 +1225,7 @@ body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt ta
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "0c125469be";
+(() => { const MINE = "c638110850";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -5535,6 +5535,9 @@ function renderSetup(){
   SETUP.forEach(s => {
     box.append(el("div",{className:"setup-row"}, el("div",{className:"setup-label"}, el("b",{}, s.label), el("span",{className:"hint"}, s.note())), el("div",{className:"tt-tools"}, ...setupButtons(s))));
   });
+  if(window.fbCall && areaOf("class")) box.append(el("div",{className:"setup-row"},
+    el("div",{className:"setup-label"}, el("b",{}, "학급 알림 게시판"), el("span",{className:"hint"}, board.length ? "학생 앱에 올린 글 " + board.length + "개" : "출결 서류·규정 파일을 학생 앱에 올려요")),
+    el("div",{className:"tt-tools"}, navBtn("게시판으로 가기", goBoard, "학급 탭의 학급 알림 게시판으로 가기"))));
   return box;
 }
 // 세팅 한 줄의 버튼들 (엑셀 올리기 · 시트에 입력 · 시트에서 불러오기 · 양식). done 이 있으면 넣은 뒤 부름
@@ -5917,7 +5920,7 @@ function renderBoard(a){
   const rows = board.filter(p => !query || (p.title + " " + (boardCatOf(p.cat)?.name || "") + " " + p.text + " " + p.files.map(f => f.name).join(" ")).toLowerCase().includes(query.toLowerCase()));
   // 이 그룹에 파일을 끌어다 놓으면 그 파일로 새 글 창이 열림 (공통 끌어 놓기가 가장 가까운 파일 칸을 찾음)
   const pick = el("input",{type:"file",hidden:true,multiple:true,disabled:!canWrite()}); pick.onchange = () => { const fs = [...pick.files]; pick.value = ""; if(fs.length) openBoard(null, fs); };
-  const d = el("details",{className:"featbox",open:!!featOpen.board},
+  const d = el("details",{id:"boardBox",className:"featbox",open:!!featOpen.board},
     el("summary",{}, "학급 알림 게시판", el("small",{}, board.length ? "학생 앱에 글 " + board.length + "개" : "학생 앱에 서류·규정 올리기")),
     el("div",{className:"feat budgets"}, ...(rows.length ? rows.map(p => el("div",{className:"budcard"},
         el("div",{className:"budhead"}, el("b",{}, p.title), el("small",{className:"hint"}, [boardCatOf(p.cat)?.name, new Date(p.at).toLocaleDateString("ko-KR")].filter(Boolean).join(" · ")),
@@ -5929,6 +5932,8 @@ function renderBoard(a){
   d.ontoggle = () => { featOpen.board = d.open; try{ localStorage.setItem("featOpen", JSON.stringify(featOpen)); }catch{} };
   return d;
 }
+// 학급 탭으로 옮겨 게시판을 펼치고 그 자리로 (위 탭 줄의 '← 이전 (설정)'으로 돌아옴)
+function goBoard(){ featOpen.board = true; go("class"); requestAnimationFrame(() => $("boardBox")?.scrollIntoView({ block:"center" })); }
 function openBoard(id, dropped){
   const p = board.find(x => x.id === id), err = el("div",{className:"err"});
   const title = el("input",{className:"field",maxLength:100,value:p?.title || "",placeholder:"제목 (예: 출결 규정)","aria-label":"제목"});
