@@ -147,7 +147,7 @@ dialog label.check input{width:auto}
 .card .frame{position:relative;z-index:1}
 
 /* settings */
-.attach>.actions{gap:8px;margin-top:8px}.files li.fedit{display:flex;flex-direction:column;gap:6px;align-items:stretch;padding:6px 0}.files li.fedit>*{margin:0}
+.attach>.actions{gap:8px;margin-top:8px}.attach.dropzone{border:2px dashed var(--line);border-radius:12px;padding:6px 12px 12px}.files li.fedit{display:flex;flex-direction:column;gap:6px;align-items:stretch;padding:6px 0}.files li.fedit>*{margin:0}
 .linkbox{display:flex;flex-direction:column;gap:8px;margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px}.linkbox[hidden]{display:none}.linkbox>*{margin:0}
 .nto{color:var(--navy);font-weight:700;margin-right:2px}.notto{display:flex;flex-direction:column;gap:6px}.notto>*{margin:0}
 .setgrp{border:1px solid var(--line);border-radius:8px;margin-bottom:12px;background:var(--paper)}
@@ -1225,7 +1225,7 @@ body .tt table.exweek tbody th,body .tt table.exweek tbody td,body.onhome .tt ta
 #fbReauth .btn{flex:none}
 </style>
 <script>
-(() => { const MINE = "6ddff70a4b";
+(() => { const MINE = "0c125469be";
   const check = async () => { try{ const v = (await (await fetch("version.json?t=" + Date.now(), { cache:"no-store" })).json()).v;
     if(v && v !== MINE && !document.getElementById("appUpd")){ const b = document.createElement("div"); b.id = "appUpd";
       b.innerHTML = '<span>교무수첩 새 버전이 나왔어요.</span> <button class="btn" type="button">새로고침</button>';
@@ -3774,20 +3774,20 @@ document.addEventListener("paste", e => {
 });
 // 파일·사진 첨부 상자 (할 일·수업 기록·날짜 메모·제출물). onChange 가 있으면 올리거나 뺄 때 바로 저장
 function attachBox(init, edit, onChange){
-  const files = Array.isArray(init) ? init.slice() : [], box = el("div",{}), msg = el("div",{className:"err"});
+  const files = Array.isArray(init) ? init.slice() : [], box = el("div",{}), msg = el("div",{className:"err"}); let addFiles = null, busy = 0;
   const changed = () => { draw(); if(onChange) onChange(files.slice()); };
   const draw = () => box.replaceChildren(files.length ? fileList(files, edit ? i => { files.splice(i, 1); changed(); } : null, edit ? (i, name, url) => { if(name === files[i].name && (url || files[i].url) === files[i].url) return draw(); files[i] = { ...files[i], name, url:url || files[i].url }; changed(); } : null) : el("p",{className:"note"}, "첨부한 파일·사진·링크가 없어요."));
   draw();
   const kids = [el("h3",{className:"sub"}, "파일·사진·링크"), box];
   if(edit){
     const pick = el("input",{type:"file",hidden:true,multiple:true});
-    const addFiles = async fs => {
+    addFiles = async fs => { busy++; try{
       for(const f of fs){
         if(files.length >= 10){ msg.textContent = "파일은 10개까지 넣을 수 있어요."; break; }
         msg.textContent = f.name + " 올리는 중…";
         try{ files.push(await store.uploadFile(f)); changed(); msg.textContent = ""; }
         catch(e){ msg.textContent = e?.message && !e.code ? e.message : "파일을 올리지 못했어요."; break; }
-      }
+      } }finally{ busy--; }
     };
     pick.onchange = () => { const fs = [...pick.files]; pick.value = ""; addFiles(fs); };
     pasteTarget = { box, addFiles }; // 이 창이 열려 있는 동안 Ctrl+V 로 붙여 넣은 사진은 여기로
@@ -3799,9 +3799,9 @@ function attachBox(init, edit, onChange){
       files.push({ name:"🔗 " + (lname.value.trim() || v.replace(/^https:\/\//, "")), url:v, fileId:"" }); link.value = lname.value = ""; msg.textContent = ""; linkBox.hidden = true; changed(); };
     [link, lname].forEach(x => x.onkeydown = e => { if(e.key === "Enter" && !e.isComposing){ e.preventDefault(); addLink(); } });
     const linkBox = el("div",{className:"linkbox",hidden:true}, link, lname, el("div",{className:"actions"}, navBtn("취소", () => { linkBox.hidden = true; msg.textContent = ""; }, "링크 넣기 취소"), el("span",{className:"spacer"}), navBtn("넣기", addLink, "링크 넣기")));
-    kids.push(pick, el("div",{className:"actions"}, navBtn("파일·사진 올리기", () => pick.click(), "파일·사진 올리기"), navBtn("🔗 링크 넣기", () => { linkBox.hidden = !linkBox.hidden; if(!linkBox.hidden) link.focus(); }, "링크 넣기"), el("span",{className:"hint"}, "사진은 복사해서 Ctrl+V 로 붙여 넣어도 돼요")), linkBox, msg);
+    kids.push(pick, el("div",{className:"actions"}, navBtn("파일·사진 올리기", () => pick.click(), "파일·사진 올리기"), navBtn("🔗 링크 넣기", () => { linkBox.hidden = !linkBox.hidden; if(!linkBox.hidden) link.focus(); }, "링크 넣기"), el("span",{className:"hint"}, "파일을 여기로 끌어다 놓거나, 사진은 복사해서 Ctrl+V 로 붙여 넣어도 돼요")), linkBox, msg);
   }
-  return { node: el("div",{className:"attach"}, ...kids), files: () => files.slice() };
+  return { node: el("div",{className:"attach"}, ...kids), files: () => files.slice(), add: fs => addFiles?.(fs), busy: () => busy > 0 };
 }
 
 const toLabel = to => to.map(k => nameOf(k) ? k + " " + nameOf(k) : k + "번").join(", ");
@@ -5915,6 +5915,8 @@ const boardCatOf = v => boardCats.find(c => c.id === v || c.name === v); // 예�
 function renderBoard(a){
   if(!window.fbCall || a.id !== "class") return null;
   const rows = board.filter(p => !query || (p.title + " " + (boardCatOf(p.cat)?.name || "") + " " + p.text + " " + p.files.map(f => f.name).join(" ")).toLowerCase().includes(query.toLowerCase()));
+  // 이 그룹에 파일을 끌어다 놓으면 그 파일로 새 글 창이 열림 (공통 끌어 놓기가 가장 가까운 파일 칸을 찾음)
+  const pick = el("input",{type:"file",hidden:true,multiple:true,disabled:!canWrite()}); pick.onchange = () => { const fs = [...pick.files]; pick.value = ""; if(fs.length) openBoard(null, fs); };
   const d = el("details",{className:"featbox",open:!!featOpen.board},
     el("summary",{}, "학급 알림 게시판", el("small",{}, board.length ? "학생 앱에 글 " + board.length + "개" : "학생 앱에 서류·규정 올리기")),
     el("div",{className:"feat budgets"}, ...(rows.length ? rows.map(p => el("div",{className:"budcard"},
@@ -5923,11 +5925,11 @@ function renderBoard(a){
         p.text ? el("p",{className:"budmemo"}, p.text) : null,
         p.files.length ? el("div",{className:"budfiles"}, ...p.files.map(f => el("a",{href:safeUrl(f.url),target:"_blank",rel:"noopener noreferrer"}, (f.fileId ? "📎 " : "") + f.name))) : null))
       : [el("p",{className:"note"}, board.length ? "찾는 글이 없어요." : "아직 올린 글이 없어요. 출결 서류, 출결 규정, 징계 규정 같은 파일을 올리면 학생 앱 '게시판' 탭에서 미리 보고 내려받을 수 있어요.")]),
-      el("div",{className:"actions"}, canWrite() ? navBtn("+ 글·파일 올리기", () => openBoard(), "게시판에 글·파일 올리기") : null)));
+      el("div",{className:"actions"}, canWrite() ? navBtn("+ 글·파일 올리기", () => openBoard(), "게시판에 글·파일 올리기") : null, canWrite() ? el("span",{className:"hint"}, "파일을 여기로 끌어다 놓아도 돼요") : null, pick)));
   d.ontoggle = () => { featOpen.board = d.open; try{ localStorage.setItem("featOpen", JSON.stringify(featOpen)); }catch{} };
   return d;
 }
-function openBoard(id){
+function openBoard(id, dropped){
   const p = board.find(x => x.id === id), err = el("div",{className:"err"});
   const title = el("input",{className:"field",maxLength:100,value:p?.title || "",placeholder:"제목 (예: 출결 규정)","aria-label":"제목"});
   const cat = el("select",{className:"field","aria-label":"분류"}); let picked = boardCatOf(p?.cat)?.id || "";
@@ -5940,18 +5942,20 @@ function openBoard(id){
       () => { const d = $("dayDlg"), nw = boardCats.filter(c => !had.has(c.id)).pop(); if(nw) picked = nw.id; fill(); renderHome(); // 새로 더한 분류를 바로 고른 채로, 쓰던 창으로 돌아감 (쓰던 내용 그대로)
         d.dataset.dirty = ""; d.querySelector(".backrow button").click(); d.dataset.dirty = "1"; }); };
   const text = el("textarea",{rows:4,maxLength:2000,value:p?.text || "",placeholder:"설명 (안 써도 돼요)","aria-label":"설명"});
-  const att = attachBox(p?.files, true);
+  const att = attachBox(p?.files, true); att.node.classList.add("dropzone");
   const run = async (b, busy, fn, done) => { const t = b.textContent, all = [...$("dayDlg").querySelectorAll(".dlgfoot button")]; all.forEach(x => x.disabled = true); b.textContent = busy; err.textContent = "";
     try{ apply(await fn()); $("dayDlg").close(); renderHome(); say(done); }
     catch(e){ err.textContent = e?.message || "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."; all.forEach(x => x.disabled = false); b.textContent = t; } };
   const save = el("button",{className:"btn",type:"button"}, "저장");
   save.onclick = () => { if(!title.value.trim()) return err.textContent = "제목을 적어 주세요.";
+    if(att.busy()) return err.textContent = "파일을 올리는 중이에요. 다 올라간 뒤 저장해 주세요.";
     run(save, "저장하는 중…", () => call("saveBoard", { id:p?.id, title:title.value, cat:cat.value, text:text.value, files:att.files() }), "✓ 저장했어요. 1~2분 안에 학생 앱 게시판에 보여요."); };
   const del = p ? navBtn("지우기", () => { if(!del.dataset.armed){ del.dataset.armed = "1"; del.textContent = "한 번 더 누르면 지워요"; return; }
     run(del, "지우는 중…", () => call("deleteBoard", p.id), "게시판에서 지웠어요. 파일은 드라이브에 남아 있어요."); }, "지우기") : null;
   modal(p ? "게시판 글 고치기" : "게시판에 올리기", title, cat, text, att.node,
     el("p",{className:"hint"}, "저장하면 여기 올린 파일은 주소를 아는 사람 누구나 볼 수 있게 공유돼요. 학생 이름이나 연락처가 든 파일은 올리지 마세요. 게시판에서 빼면 공유가 풀려요."),
     err, el("div",{className:"actions"}, del, el("span",{className:"spacer"}), save));
+  if(dropped?.length){ title.value = dropped[0].name.replace(/\.[^.]+$/, "").slice(0, 100); $("dayDlg").dataset.dirty = "1"; att.add(dropped); }
 }
 function featBox(a, feat){
   const d = el("details",{className:"featbox",open:!!featOpen[a.id]},
